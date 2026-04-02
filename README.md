@@ -1,9 +1,3 @@
-<style>
-p,
-li {
-	font-size: 18px;
-}
-</style>
 # Cover Allocate Select
 基于动态算力分配和求解目标选优的分支覆盖工具。
 
