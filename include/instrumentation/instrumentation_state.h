@@ -1,0 +1,35 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct node_uncovered_leaves {
+    std::vector<std::uint32_t> leaf_ids;
+    std::vector<std::uint32_t> leaf_position_by_node_id;
+};
+
+struct instrumentation_static_state {
+    std::uint64_t parameter_count = 0;
+    std::uint64_t node_count = 0;
+    std::uint64_t leaf_count = 0;
+
+    std::vector<std::uint32_t> root_node_ids;
+    std::vector<std::uint32_t> depth_by_node;
+    std::vector<std::uint32_t> parent_of_node;
+    std::vector<std::vector<std::uint32_t>> children_of_node;
+    std::vector<bool> is_leaf_node;
+    std::vector<std::uint32_t> leaf_node_ids;
+    std::vector<std::vector<std::uint32_t>> ancestor_nodes_by_leaf_id;
+    std::vector<std::vector<std::uint32_t>> ancestor_index_by_node_id_for_leaf_id;
+};
+
+struct instrumentation_runtime_state {
+    std::vector<std::uint32_t> uncovered_leaf_ids;
+    std::vector<node_uncovered_leaves> uncovered_leaves_by_node;
+};
+
+extern instrumentation_static_state g_instrumentation_static;
+extern instrumentation_runtime_state g_instrumentation_runtime;
+
+void initialize_instrumentation_state(const std::string& result_file_path);

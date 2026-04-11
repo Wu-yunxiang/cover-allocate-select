@@ -17,45 +17,98 @@ struct target_history_entry {
 };
 
 struct shared_state {
-    // 1.成员
+    // 全局停机标志。true 表示所有进程应尽快结束运行。
     std::atomic<bool> shutdown {false};
+
+    // 是否已进入实验模式。
+    // 这个标志本身用原子读写；切换条件与覆盖相关状态一起由 coverage_lock 保护。
     std::atomic<bool> experiment_mode_enabled {false};
+
+    // 基础时间片单位，单位为纳秒。
+    // 读取直接走原子；放大时通过 compare_exchange 保证只在观察值未变化时成功。
     std::atomic<std::uint64_t> base_slice_unit_ns {0};
 
+    // 保护 current_plan 和 plan_version。
     pthread_rwlock_t plan_lock {};
+
+    // 当前正式生效的三类任务时间片配比。
     allocation_plan current_plan {};
+
+    // current_plan 的版本号。
+    // 调用方应保存自己的本地版本号，并通过 refresh_plan_if_changed 判断是否需要刷新本地 plan。
     std::uint64_t plan_version = 0;
 
+    // 保护覆盖相关共享状态及其尾部数组。
     pthread_rwlock_t coverage_lock {};
+
+    // 最近一次出现任何新覆盖的时间，单位为纳秒。
     std::uint64_t last_new_coverage_time_ns = 0;
-    // 位置信息
+
+    // covered_all_bits 在整块共享内存中的起始字节偏移。
+    // covered_all_bits 按字节打包保存所有需要覆盖目标的位状态：
+    // bit 下标就是原节点编号，1 表示该目标已覆盖，0 表示未覆盖。
     std::uint64_t covered_all_offset = 0;
+
+    // 当前 covered_all_bits 中被置为 1 的 bit 数量。
     std::uint64_t covered_all_count = 0;
+
+    // covered_leaf_order 在整块共享内存中的起始字节偏移。
+    // covered_leaf_order 只记录叶节点的首次覆盖顺序，元素值使用原节点编号。
     std::uint64_t covered_leaf_order_offset = 0;
+
+    // 当前 covered_leaf_order 已写入的有效元素个数。
+    // 当前有效区间始终是 [0, covered_leaf_count)。
     std::uint64_t covered_leaf_count = 0;
 
+    // 保护 target_history 尾部数组。
     pthread_rwlock_t target_history_lock {};
-    // 位置信息
+
+    // target_history 在整块共享内存中的起始字节偏移。
     std::uint64_t target_history_offset = 0;
+
+    // target_history 数组长度。
+    // 当前约定它等于 node_count，而不是 leaf_count。
+    // 因此后续用原节点编号直接索引 target_history 是成立的。
     std::uint64_t target_history_entry_count = 0;
 
-    // 2.方法
+    // 创建并初始化一整块共享内存。
+    // 当前约定：
+    // total_all 传 node_count
+    // total_leaf 传 leaf_count
     static shared_state* create_shared_mapping(std::uint64_t total_all, std::uint64_t total_leaf);
+
+    // 释放当前共享内存映射。
     void destroy_shared_mapping();
 
+    // 请求停机。
     void request_shutdown();
+
+    // 读取停机标志。
     bool load_shutdown() const;
 
+    // 若距离 last_new_coverage_time_ns 已静默足够久，则切换到实验模式。
     bool try_enable_experiment_mode(std::uint64_t now_ns);
+
+    // 读取实验模式标志。
     bool load_experiment_mode_enabled() const;
 
+    // 如果当前基础时间片仍等于 observed_value，则原子翻倍。
     bool try_double_base_slice_unit_ns(std::uint64_t observed_value);
+
+    // 读取基础时间片单位。
     std::uint64_t load_base_slice_unit_ns() const;
 
+    // 若共享 plan 版本已变化，则在一次读锁内刷新 local_version 和 local_plan。
     bool refresh_plan_if_changed(std::uint64_t& local_version, allocation_plan& local_plan) const;
+
+    // 发布新 plan，并返回更新后的版本号。
     std::uint64_t publish_plan(const allocation_plan& new_plan);
 
+    // 全量读取 target_history 快照。
     void load_target_history(std::vector<target_history_entry>& out_entries) const;
+
+    // 对 leaf_ids 中每个 leaf 对应的 target_history 项累加相同的增量。
+    // 这里的 leaf_id 直接使用原节点编号。
     void update_target_history(
         const std::vector<std::uint32_t>& leaf_ids,
         double progress_ratio_sum_delta,
@@ -63,13 +116,22 @@ struct shared_state {
         std::uint64_t failure_count_delta
     );
 
+    // 读取当前 covered_leaf_order 的有效元素个数。
     std::uint64_t load_covered_leaf_count() const;
+
+    // 读取 covered_leaf_order 在 [last_seen_count, covered_leaf_count) 区间内的新叶节点 id。
+    // 当前实现依赖 covered_leaf_order 只追加、不回写旧元素。
     void load_newly_covered_leaf_ids_since(
         std::uint64_t last_seen_count,
         std::vector<std::uint32_t>& out_leaf_ids
     ) const;
 
+    // 读取当前 covered_all_bits 中已覆盖目标数量。
     std::uint64_t load_covered_all_count() const;
+
+    // 一次提交本轮新覆盖。
+    // covered_all_ids 和 covered_leaf_ids 中的 id 都使用原节点编号。
+    // 当前实现依赖 covered_leaf_ids 内部不重复，并且 leaf_id 与 covered_all_bits 使用同一套编号空间。
     bool mark_covered_all_and_append_leaf(
         const std::vector<std::uint32_t>& covered_all_ids,
         const std::vector<std::uint32_t>& covered_leaf_ids,
@@ -78,12 +140,19 @@ struct shared_state {
 };
 
 /*
-Shared memory layout:
+共享内存布局：
 
 1. shared_state
-2. covered_all_bits                               // starts at covered_all_offset, total storage size is rounded up by byte
-3. covered_leaf_order[...]                        // starts at covered_leaf_order_offset, current valid range is [0, covered_leaf_count)
-4. target_history[target_history_entry_count]     // starts at target_history_offset
+2. covered_all_bits
+   起点：covered_all_offset
+   大小：按 total_all 个 bit 向上按字节取整
+3. covered_leaf_order
+   起点：covered_leaf_order_offset
+   容量：按 total_leaf 个 std::uint32_t 分配
+   当前有效区间：[0, covered_leaf_count)
+4. target_history
+   起点：target_history_offset
+   长度：target_history_entry_count
 
-All *_offset fields are byte offsets relative to the start address of the shared memory block.
+所有 *_offset 都是相对整块共享内存起始地址的字节偏移。
 */

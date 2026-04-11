@@ -39,7 +39,7 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
     }
     const std::uint64_t target_history_offset = static_cast<std::uint64_t>(offset);
 
-    offset += sizeof(target_history_entry) * static_cast<std::size_t>(total_leaf);
+    offset += sizeof(target_history_entry) * static_cast<std::size_t>(total_all);
 
     void* mapping = mmap(nullptr, offset, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     shared_state* state = new (mapping) shared_state();
@@ -59,7 +59,7 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
     state->covered_leaf_order_offset = covered_leaf_order_offset;
     state->covered_leaf_count = 0;
     state->target_history_offset = target_history_offset;
-    state->target_history_entry_count = total_leaf;
+    state->target_history_entry_count = total_all;
 
     pthread_rwlockattr_t attr;
     pthread_rwlockattr_init(&attr);
@@ -78,7 +78,7 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
 
     std::memset(covered_all_bytes_ptr, 0, covered_all_bytes);
     std::memset(covered_leaf_order_ptr, 0, sizeof(std::uint32_t) * static_cast<std::size_t>(total_leaf));
-    for (std::uint64_t i = 0; i < total_leaf; ++i) {
+    for (std::uint64_t i = 0; i < total_all; ++i) {
         target_history_ptr[i] = target_history_entry {};
     }
 
