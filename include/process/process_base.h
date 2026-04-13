@@ -16,12 +16,12 @@ struct local_task_counters {
 
 class process_base {
 public:
-    explicit process_base(shared_state& shared_state_ref)
+    explicit process_base(shared_state& shared_state_ref, std::uint64_t generator_seed)
         : shared(shared_state_ref),
-          generator(),
-          generate_evaluate_task_runner(),
-          guided_iterate_task_runner(),
-          self_iterate_task_runner(),
+          generator(generator_seed),
+          generate_evaluate_task_runner(generator),
+          guided_iterate_task_runner(generate_evaluate_task_runner),
+          self_iterate_task_runner(generator),
           local_counters {} {}
     virtual ~process_base() = default;
     virtual void process() = 0;

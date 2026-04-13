@@ -4,9 +4,11 @@
 #include <string>
 #include <vector>
 
-struct node_uncovered_leaves {
+struct uncovered_leaves {
     std::vector<std::uint32_t> leaf_ids;
     std::vector<std::uint32_t> leaf_position_by_node_id;
+
+    void erase_leaf(std::uint32_t leaf_id);
 };
 
 struct instrumentation_static_state {
@@ -25,8 +27,13 @@ struct instrumentation_static_state {
 };
 
 struct instrumentation_runtime_state {
-    std::vector<std::uint32_t> uncovered_leaf_ids;
-    std::vector<node_uncovered_leaves> uncovered_leaves_by_node;
+    uncovered_leaves uncovered_leaf_ids;
+    std::vector<uncovered_leaves> uncovered_leaves_by_node;
+
+    void erase_covered_leaves(
+        const std::vector<std::uint32_t>& leaf_ids,
+        const instrumentation_static_state& static_state
+    );
 };
 
 extern instrumentation_static_state g_instrumentation_static;

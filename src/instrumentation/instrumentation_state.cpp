@@ -13,6 +13,32 @@ constexpr std::uint32_t k_invalid_node_id = std::numeric_limits<std::uint32_t>::
 instrumentation_static_state g_instrumentation_static;
 instrumentation_runtime_state g_instrumentation_runtime;
 
+void uncovered_leaves::erase_leaf(std::uint32_t leaf_id) {
+    const std::uint32_t position = leaf_position_by_node_id[leaf_id];
+    if (position == k_invalid_node_id) {
+        return;
+    }
+
+    const std::uint32_t last_leaf_id = leaf_ids.back();
+    leaf_ids[position] = last_leaf_id;
+    leaf_position_by_node_id[last_leaf_id] = position;
+    leaf_ids.pop_back();
+    leaf_position_by_node_id[leaf_id] = k_invalid_node_id;
+}
+
+void instrumentation_runtime_state::erase_covered_leaves(
+    const std::vector<std::uint32_t>& leaf_ids,
+    const instrumentation_static_state& static_state
+) {
+    for (std::uint32_t leaf_id : leaf_ids) {
+        uncovered_leaf_ids.erase_leaf(leaf_id);
+        const std::vector<std::uint32_t>& ancestors = static_state.ancestor_nodes_by_leaf_id[leaf_id];
+        for (std::uint32_t node_id : ancestors) {
+            uncovered_leaves_by_node[node_id].erase_leaf(leaf_id);
+        }
+    }
+}
+
 void initialize_instrumentation_state(const std::string& result_file_path) {
     std::ifstream input(result_file_path);
 
@@ -81,7 +107,13 @@ void initialize_instrumentation_state(const std::string& result_file_path) {
         }
     }
 
-    g_instrumentation_runtime.uncovered_leaf_ids = g_instrumentation_static.leaf_node_ids;
+    g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids = g_instrumentation_static.leaf_node_ids;
+    g_instrumentation_runtime.uncovered_leaf_ids.leaf_position_by_node_id.assign(node_count, k_invalid_node_id);
+    for (std::uint32_t index = 0; index < g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.size(); ++index) {
+        g_instrumentation_runtime.uncovered_leaf_ids.leaf_position_by_node_id[
+            g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids[index]
+        ] = index;
+    }
     g_instrumentation_runtime.uncovered_leaves_by_node.clear();
     g_instrumentation_runtime.uncovered_leaves_by_node.resize(node_count);
 
@@ -97,7 +129,7 @@ void initialize_instrumentation_state(const std::string& result_file_path) {
         const std::vector<std::uint32_t>& ancestors =
             g_instrumentation_static.ancestor_nodes_by_leaf_id[leaf_id];
         for (std::uint32_t node_id : ancestors) {
-            node_uncovered_leaves& uncovered = g_instrumentation_runtime.uncovered_leaves_by_node[node_id];
+            uncovered_leaves& uncovered = g_instrumentation_runtime.uncovered_leaves_by_node[node_id];
             uncovered.leaf_position_by_node_id[leaf_id] = static_cast<std::uint32_t>(uncovered.leaf_ids.size());
             uncovered.leaf_ids.push_back(leaf_id);
         }
