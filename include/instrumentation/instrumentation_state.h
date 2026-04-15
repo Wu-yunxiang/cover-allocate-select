@@ -22,6 +22,7 @@ struct instrumentation_static_state {
     std::vector<std::vector<std::uint32_t>> children_of_node;
     std::vector<bool> is_leaf_node;
     std::vector<std::uint32_t> leaf_node_ids;
+    std::vector<std::uint32_t> leaf_slot_by_node_id;
     std::vector<std::vector<std::uint32_t>> ancestor_nodes_by_leaf_id;
     std::vector<std::vector<std::uint32_t>> ancestor_index_by_node_id_for_leaf_id;
 };

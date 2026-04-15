@@ -56,6 +56,7 @@ void initialize_instrumentation_state(const std::string& result_file_path) {
     g_instrumentation_static.children_of_node.assign(node_count, {});
     g_instrumentation_static.is_leaf_node.assign(node_count, false);
     g_instrumentation_static.leaf_node_ids.clear();
+    g_instrumentation_static.leaf_slot_by_node_id.assign(node_count, k_invalid_node_id);
     g_instrumentation_static.ancestor_nodes_by_leaf_id.assign(node_count, {});
     g_instrumentation_static.ancestor_index_by_node_id_for_leaf_id.assign(node_count, {});
 
@@ -88,6 +89,9 @@ void initialize_instrumentation_state(const std::string& result_file_path) {
     }
 
     g_instrumentation_static.leaf_count = g_instrumentation_static.leaf_node_ids.size();
+    for (std::uint32_t leaf_slot = 0; leaf_slot < g_instrumentation_static.leaf_node_ids.size(); ++leaf_slot) {
+        g_instrumentation_static.leaf_slot_by_node_id[g_instrumentation_static.leaf_node_ids[leaf_slot]] = leaf_slot;
+    }
 
     for (std::uint32_t leaf_id : g_instrumentation_static.leaf_node_ids) {
         std::uint32_t current = leaf_id;
