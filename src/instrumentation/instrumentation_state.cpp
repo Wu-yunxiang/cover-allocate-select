@@ -2,13 +2,6 @@
 
 #include <algorithm>
 #include <fstream>
-#include <limits>
-
-namespace {
-
-constexpr std::uint32_t k_invalid_node_id = std::numeric_limits<std::uint32_t>::max();
-
-}
 
 instrumentation_static_state g_instrumentation_static;
 instrumentation_runtime_state g_instrumentation_runtime;

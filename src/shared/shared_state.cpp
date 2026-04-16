@@ -218,10 +218,8 @@ void shared_state::load_newly_covered_leaf_ids_since(
     copy_count = static_cast<std::size_t>(current_count - last_seen_count);
     pthread_rwlock_unlock(const_cast<pthread_rwlock_t*>(&coverage_lock));
 
-    out_leaf_ids.resize(copy_count);
-    if (copy_count != 0) {
-        std::memcpy(out_leaf_ids.data(), begin_ptr, copy_count * sizeof(std::uint32_t));
-    }
+    // covered_leaf_order 只追加、不回写旧元素，所以在解锁后按当前区间复制是安全的。
+    out_leaf_ids.assign(begin_ptr, begin_ptr + copy_count);
 }
 
 std::uint64_t shared_state::load_covered_all_count() const {

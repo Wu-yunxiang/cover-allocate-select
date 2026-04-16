@@ -182,6 +182,10 @@ void initial_input_priorities::push(
             priorities_by_target_slot[target_slot]->push(scores[index]);
         }
     }
+
+    if (shared_input_storage.input_reference_counts[shared_input_storage.current_input_slot] == 0) {
+        shared_input_storage.free_input_slots.push_back(shared_input_storage.current_input_slot);
+    }
 }
 
 bool initial_input_priorities::pop_best_input(

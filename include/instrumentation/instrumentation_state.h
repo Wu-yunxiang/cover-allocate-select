@@ -1,8 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
+
+inline constexpr std::uint32_t k_invalid_node_id = std::numeric_limits<std::uint32_t>::max();
 
 struct uncovered_leaves {
     std::vector<std::uint32_t> leaf_ids;
