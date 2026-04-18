@@ -10,28 +10,21 @@
 #include <cstdint>
 #include <vector>
 
-enum class generate_run_signal {
-    none,
-    experiment_first_triggered,
-    finalize_collection_requested,
-};
-
 enum class generate_run_end_reason {
     budget_exhausted,
     collection_transition_processed,
-    need_larger_base_slice,
+    first_run_collection_finished,
 };
 
 struct generate_run_request {
     std::uint64_t time_limit_ns;
-    generate_run_signal signal;
     const std::vector<std::uint32_t>& uncovered_leaf_ids;
     const std::vector<double>& thresholds_for_uncovered_leaves;
 };
 
 struct generate_run_result {
     generate_run_end_reason end_reason = generate_run_end_reason::budget_exhausted;
-    std::uint64_t core_elapsed_ns = 0;
+    std::uint64_t elapsed_ns = 0;
     std::uint64_t generated_input_count_delta = 0;
 };
 
@@ -48,6 +41,11 @@ public:
     );
 
     generate_run_result run(const generate_run_request& request);
+    bool has_entered_run() const;
+    bool finalize_collection(
+        const std::vector<std::uint32_t>& uncovered_leaf_ids,
+        const std::vector<double>& thresholds_for_uncovered_leaves
+    );
     bool pop_best_input(std::uint32_t uncovered_leaf_id, double* output_input_buffer);
 
 private:
@@ -68,6 +66,7 @@ private:
     std::vector<std::uint16_t> next_shared_score_index_by_leaf_slot;
 
     bool collection_phase_completed_flag = false;
+    bool has_entered_run_flag = false;
     std::uint64_t last_seen_covered_leaf_count = 0;
     std::uint32_t local_process_id = 0;
 };

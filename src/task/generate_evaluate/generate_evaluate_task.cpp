@@ -1,8 +1,12 @@
 #include "task/generate_evaluate/generate_evaluate_task.h"
 #include "task/generate_evaluate/generate_evaluate_constants.h"
+#include "task/generate_evaluate/GE_function_execution_state.h"
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
+
+extern "C" void __function_under_cover_entry(const double* input_values);
 
 generate_evaluate_task::generate_evaluate_task(
     shared_state& shared_ref,
@@ -28,105 +32,87 @@ generate_evaluate_task::generate_evaluate_task(
           static_cast<std::size_t>(instrumentation_static_ref.leaf_count),
           0
       ),
-      local_process_id(process_id) {}
+      local_process_id(process_id) {
+    g_GE_function_execution_state.initialize(
+        static_cast<std::uint32_t>(instrumentation_static_ref.node_count),
+        static_cast<std::uint32_t>(instrumentation_static_ref.leaf_count)
+    );
+}
 
 generate_run_result generate_evaluate_task::run(const generate_run_request& request) {
     generate_run_result run_result {};
-
-    const bool finalize_collection_requested =
-        request.signal == generate_run_signal::experiment_first_triggered ||
-        request.signal == generate_run_signal::finalize_collection_requested;
-    if (finalize_collection_requested && !collection_phase_completed_flag) {
-        finalize_collection_phase(
-            request.uncovered_leaf_ids,
-            request.thresholds_for_uncovered_leaves
-        );
-        run_result.end_reason = generate_run_end_reason::collection_transition_processed;
-        return run_result;
-    }
-
-    if (!collection_phase_completed_flag &&
-        (instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty() ||
-         generated_count >= static_cast<std::uint64_t>(k_generate_collection_limit) ||
-         shared_generate_state.collection_stop_requested.load(std::memory_order_acquire))) {
-        finalize_collection_phase(
-            request.uncovered_leaf_ids,
-            request.thresholds_for_uncovered_leaves
-        );
-        run_result.end_reason = generate_run_end_reason::collection_transition_processed;
-        return run_result;
-    }
-
-    if (collection_phase_completed_flag) {
-        assert(request.uncovered_leaf_ids.size() == request.thresholds_for_uncovered_leaves.size());
-
-        std::vector<std::uint32_t> current_uncovered_leaf_ids;
-        std::vector<double> current_thresholds_for_uncovered_leaves;
-        current_uncovered_leaf_ids.reserve(instrumentation_runtime.uncovered_leaf_ids.leaf_ids.size());
-        current_thresholds_for_uncovered_leaves.reserve(instrumentation_runtime.uncovered_leaf_ids.leaf_ids.size());
-        for (std::size_t index = 0; index < request.uncovered_leaf_ids.size(); ++index) {
-            const std::uint32_t leaf_id = request.uncovered_leaf_ids[index];
-            if (instrumentation_runtime.uncovered_leaf_ids.leaf_position_by_node_id[leaf_id] ==
-                k_invalid_node_id) {
-                continue;
-            }
-
-            current_uncovered_leaf_ids.push_back(leaf_id);
-            current_thresholds_for_uncovered_leaves.push_back(request.thresholds_for_uncovered_leaves[index]);
+    const bool first_run_before_entering = !has_entered_run_flag;
+    has_entered_run_flag = true;
+    const auto should_finalize_collection = [&]() {
+        if (collection_phase_completed_flag) {
+            return false;
         }
 
+        if (generated_count >= static_cast<std::uint64_t>(k_generate_collection_limit)) {
+            return true;
+        }
+
+        return generated_count * 2 > static_cast<std::uint64_t>(k_generate_collection_limit) &&
+               shared_generate_state.collection_stop_requested.load(std::memory_order_acquire);
+    };
+
+    if (should_finalize_collection()) {
+        finalize_collection_phase(
+            request.uncovered_leaf_ids,
+            request.thresholds_for_uncovered_leaves
+        );
+        run_result.end_reason = first_run_before_entering
+                                    ? generate_run_end_reason::first_run_collection_finished
+                                    : generate_run_end_reason::collection_transition_processed;
+        return run_result;
+    }
+    if (collection_phase_completed_flag) {
         initial_input_priority_state.update_target_thresholds(
-            current_uncovered_leaf_ids,
-            current_thresholds_for_uncovered_leaves
+            request.uncovered_leaf_ids,
+            request.thresholds_for_uncovered_leaves
         );
     }
 
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::nanoseconds(request.time_limit_ns);
     std::vector<double> generated_input_values(
         static_cast<std::size_t>(instrumentation_static.parameter_count),
         0.0
     );
-    while (std::chrono::steady_clock::now() < deadline) {
-        if (!collection_phase_completed_flag &&
-            (instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty() ||
-             generated_count >= static_cast<std::uint64_t>(k_generate_collection_limit) ||
-             shared_generate_state.collection_stop_requested.load(std::memory_order_acquire))) {
-            finalize_collection_phase(
-                request.uncovered_leaf_ids,
-                request.thresholds_for_uncovered_leaves
-            );
-            run_result.end_reason = generate_run_end_reason::collection_transition_processed;
-            return run_result;
-        }
-
-        if (instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty()) {
-            return run_result;
-        }
-
+    while (run_result.elapsed_ns < request.time_limit_ns) {
         input_generator_instance.next_input(generated_input_values.data());
 
-        const std::uint64_t core_elapsed_ns = run_input(generated_input_values.data());
-        run_result.core_elapsed_ns += core_elapsed_ns;
+        const std::uint64_t input_elapsed_ns = run_input(generated_input_values.data());
+        run_result.elapsed_ns += input_elapsed_ns;
         generated_count += 1;
         run_result.generated_input_count_delta += 1;
-        if (core_elapsed_ns > request.time_limit_ns) {
-            run_result.end_reason = generate_run_end_reason::need_larger_base_slice;
-            return run_result;
-        }
 
-        if (!collection_phase_completed_flag &&
-            (generated_count >= static_cast<std::uint64_t>(k_generate_collection_limit) ||
-             shared_generate_state.collection_stop_requested.load(std::memory_order_acquire))) {
+        if (should_finalize_collection()) {
             finalize_collection_phase(
                 request.uncovered_leaf_ids,
                 request.thresholds_for_uncovered_leaves
             );
-            run_result.end_reason = generate_run_end_reason::collection_transition_processed;
+            run_result.end_reason = first_run_before_entering
+                                        ? generate_run_end_reason::first_run_collection_finished
+                                        : generate_run_end_reason::collection_transition_processed;
             return run_result;
         }
     }
-
     return run_result;
+}
+
+bool generate_evaluate_task::has_entered_run() const {
+    return has_entered_run_flag;
+}
+
+bool generate_evaluate_task::finalize_collection(
+    const std::vector<std::uint32_t>& uncovered_leaf_ids,
+    const std::vector<double>& thresholds_for_uncovered_leaves
+) {
+    if (collection_phase_completed_flag) {
+        return false;
+    }
+
+    finalize_collection_phase(uncovered_leaf_ids, thresholds_for_uncovered_leaves);
+    return true;
 }
 
 bool generate_evaluate_task::pop_best_input(
@@ -247,78 +233,59 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
     };
     sync_newly_covered_leaf_ids();
 
-    const std::vector<std::uint32_t> scored_uncovered_leaf_ids =
-        instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
-    if (scored_uncovered_leaf_ids.empty()) {
-        return 0;
+    const auto core_begin_time = std::chrono::steady_clock::now();
+    g_GE_function_execution_state.clear();
+    __function_under_cover_entry(input_values);
+
+    std::vector<std::uint32_t> scored_leaf_ids;
+    std::vector<double> scores;
+    for (const marked_node_score& marked_node_score :
+         g_GE_function_execution_state.marked_node_scores) {
+        const std::uint32_t node_id = marked_node_score.node_id;
+        for (std::uint32_t leaf_id : instrumentation_runtime.uncovered_leaves_by_node[node_id].leaf_ids) {
+            scored_leaf_ids.push_back(leaf_id);
+            scores.push_back(
+                static_cast<double>(instrumentation_static.depth_by_node[leaf_id]) + 1.0 -
+                marked_node_score.score_to_subtract
+            );
+        }
     }
 
-    std::vector<std::uint32_t> newly_covered_leaf_ids;
-    std::vector<double> scores;
-
-    const auto core_begin = std::chrono::steady_clock::now();
-
-    (void)input_values;
-    // TODO: 在这里接入插桩后的待测函数执行。
-    // 目标流程是：
-    // 1. 运行待测函数并得到本次实际路径上的岔路节点与对应记录；
-    // 2. 基于 instrumentation_runtime.uncovered_leaves_by_node 统计需要打分的未覆盖叶节点；
-    // 3. 对每个叶节点计算 unsatisfied + distance；
-    // 4. 把本次新增覆盖叶节点写入 newly_covered_leaf_ids。
-    newly_covered_leaf_ids.clear();
-    scores.assign(scored_uncovered_leaf_ids.size(), 0.0);
-
-    const auto core_end = std::chrono::steady_clock::now();
-    const std::uint64_t core_elapsed_ns = static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(core_end - core_begin).count()
+    const auto core_end_time = std::chrono::steady_clock::now();
+    std::uint64_t elapsed_ns = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            core_end_time - core_begin_time
+        ).count()
     );
-
-    if (!newly_covered_leaf_ids.empty()) {
+    if (!g_GE_function_execution_state.newly_covered_leaf_ids.empty()) {
         const std::uint64_t now_ns = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
-                std::chrono::steady_clock::now().time_since_epoch()
+                core_end_time.time_since_epoch()
             ).count()
         );
         shared.mark_covered_all_and_append_leaf(
-            newly_covered_leaf_ids,
-            newly_covered_leaf_ids,
+            g_GE_function_execution_state.newly_covered_node_ids,
+            g_GE_function_execution_state.newly_covered_leaf_ids,
             now_ns
         );
-        sync_newly_covered_leaf_ids();
-
-        std::vector<std::uint32_t> still_uncovered_leaf_ids;
-        std::vector<double> still_uncovered_scores;
-        still_uncovered_leaf_ids.reserve(scored_uncovered_leaf_ids.size());
-        still_uncovered_scores.reserve(scores.size());
-        for (std::size_t index = 0; index < scored_uncovered_leaf_ids.size(); ++index) {
-            const std::uint32_t leaf_id = scored_uncovered_leaf_ids[index];
-            if (instrumentation_runtime.uncovered_leaf_ids.leaf_position_by_node_id[leaf_id] ==
-                k_invalid_node_id) {
-                continue;
-            }
-
-            still_uncovered_leaf_ids.push_back(leaf_id);
-            still_uncovered_scores.push_back(scores[index]);
-        }
-
-        if (!still_uncovered_leaf_ids.empty()) {
-            double* stored_input_values = initial_input_priority_state.allocate_next_input_buffer();
-            std::copy_n(
-                input_values,
-                static_cast<std::size_t>(instrumentation_static.parameter_count),
-                stored_input_values
-            );
-            initial_input_priority_state.push(still_uncovered_leaf_ids, still_uncovered_scores);
-        }
-        return core_elapsed_ns;
     }
 
-    double* stored_input_values = initial_input_priority_state.allocate_next_input_buffer();
-    std::copy_n(
-        input_values,
-        static_cast<std::size_t>(instrumentation_static.parameter_count),
-        stored_input_values
-    );
-    initial_input_priority_state.push(scored_uncovered_leaf_ids, scores);
-    return core_elapsed_ns;
+    if (!scored_leaf_ids.empty()) {
+        const auto push_begin_time = std::chrono::steady_clock::now();
+        double* stored_input_values = initial_input_priority_state.allocate_next_input_buffer();
+        std::copy_n(
+            input_values,
+            static_cast<std::size_t>(instrumentation_static.parameter_count),
+            stored_input_values
+        );
+        initial_input_priority_state.push(scored_leaf_ids, scores);
+        const auto push_end_time = std::chrono::steady_clock::now();
+        elapsed_ns += static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                push_end_time - push_begin_time
+            ).count()
+        );
+    }
+
+    return elapsed_ns;
 }
