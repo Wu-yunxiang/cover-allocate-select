@@ -42,7 +42,8 @@ generate_evaluate_task::generate_evaluate_task(
 
 generate_run_result generate_evaluate_task::run(
     const generate_run_request& request,
-    decision_selector& selector
+    decision_selector& selector,
+    bool& need_larger_base_slice
 ) {
     generate_run_result run_result {};
     const bool first_run_before_entering = !has_entered_run_flag;
@@ -89,6 +90,9 @@ generate_run_result generate_evaluate_task::run(
         run_result.elapsed_ns += input_elapsed_ns;
         generated_count += 1;
         run_result.generated_input_count_delta += 1;
+        if (input_elapsed_ns > request.time_limit_ns) {
+            need_larger_base_slice = true;
+        }
 
         if (should_finalize_collection()) {
             finalize_collection_phase(
@@ -176,6 +180,8 @@ void generate_evaluate_task::finalize_collection_phase(
 
     const std::vector<std::uint32_t>& current_uncovered_leaf_ids =
         instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
+    std::vector<std::uint32_t> current_uncovered_leaf_slots;
+    current_uncovered_leaf_slots.reserve(current_uncovered_leaf_ids.size());
     const std::size_t target_score_capacity =
         static_cast<std::size_t>(shared_generate_state.total_process_count) *
         static_cast<std::size_t>(k_generate_collection_limit);
@@ -183,6 +189,7 @@ void generate_evaluate_task::finalize_collection_phase(
     output_score_buffers_for_uncovered_leaves.reserve(current_uncovered_leaf_ids.size());
     for (std::uint32_t leaf_id : current_uncovered_leaf_ids) {
         const std::uint32_t leaf_slot = instrumentation_static.leaf_slot_by_node_id[leaf_id];
+        current_uncovered_leaf_slots.push_back(leaf_slot);
         const std::uint16_t next_shared_score_index = next_shared_score_index_by_leaf_slot[leaf_slot];
         const std::size_t target_offset =
             static_cast<std::size_t>(leaf_slot) * target_score_capacity +
@@ -216,7 +223,11 @@ void generate_evaluate_task::finalize_collection_phase(
             : next_shared_score_index_by_leaf_slot[
                   instrumentation_static.leaf_slot_by_node_id[current_uncovered_leaf_ids.front()]
               ];
-    shared_generate_state.finish_collection_and_sort(local_process_id, local_valid_score_count);
+    shared_generate_state.finish_collection_and_sort(
+        local_process_id,
+        local_valid_score_count,
+        current_uncovered_leaf_slots
+    );
 
     std::vector<std::uint32_t> current_uncovered_leaf_ids_for_compact;
     std::vector<double> current_thresholds_for_uncovered_leaves;

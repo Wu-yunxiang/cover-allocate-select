@@ -25,6 +25,9 @@ std::size_t mapping_size_for(std::uint32_t process_count, std::uint32_t leaf_cou
               static_cast<std::size_t>(leaf_count) *
               static_cast<std::size_t>(k_generate_collection_limit);
 
+    offset = align_offset(offset, alignof(std::uint32_t));
+    offset += sizeof(std::uint32_t) * static_cast<std::size_t>(leaf_count);
+
     return offset;
 }
 
@@ -47,6 +50,13 @@ generate_evaluate_shared_state* generate_evaluate_shared_state::create_shared_ma
 
     offset = align_offset(offset, alignof(double));
     state->target_score_storage = reinterpret_cast<double*>(base + offset);
+    offset += sizeof(double) *
+              static_cast<std::size_t>(process_count) *
+              static_cast<std::size_t>(leaf_count) *
+              static_cast<std::size_t>(k_generate_collection_limit);
+
+    offset = align_offset(offset, alignof(std::uint32_t));
+    state->selected_sort_leaf_slots = reinterpret_cast<std::uint32_t*>(base + offset);
 
     pthread_mutexattr_t mutex_attributes;
     pthread_mutexattr_init(&mutex_attributes);
@@ -67,6 +77,11 @@ generate_evaluate_shared_state* generate_evaluate_shared_state::create_shared_ma
                                         static_cast<std::size_t>(leaf_count) *
                                         static_cast<std::size_t>(k_generate_collection_limit)),
         k_padding_score
+    );
+    std::fill(
+        state->selected_sort_leaf_slots,
+        state->selected_sort_leaf_slots + static_cast<std::ptrdiff_t>(leaf_count),
+        0U
     );
 
     return state;
@@ -117,11 +132,22 @@ void generate_evaluate_shared_state::write_remaining_scores(
 
 void generate_evaluate_shared_state::finish_collection_and_sort(
     std::uint32_t process_id,
-    std::uint16_t local_valid_score_count
+    std::uint16_t local_valid_score_count,
+    const std::vector<std::uint32_t>& leaf_slots_to_sort
 ) {
     collection_stop_requested.store(true, std::memory_order_release);
 
     pthread_mutex_lock(&phase_mutex);
+    if (leaf_slots_to_sort.size() > static_cast<std::size_t>(selected_sort_leaf_slot_count)) {
+        selected_sort_leaf_slot_count = static_cast<std::uint32_t>(leaf_slots_to_sort.size());
+        if (!leaf_slots_to_sort.empty()) {
+            std::copy(
+                leaf_slots_to_sort.begin(),
+                leaf_slots_to_sort.end(),
+                selected_sort_leaf_slots
+            );
+        }
+    }
     valid_score_count_per_target += local_valid_score_count;
     collection_finished_process_count += 1;
     pthread_cond_broadcast(&phase_condition);
@@ -130,15 +156,17 @@ void generate_evaluate_shared_state::finish_collection_and_sort(
     }
     pthread_mutex_unlock(&phase_mutex);
 
-    const std::uint32_t base_task_size = leaf_count / total_process_count;
-    const std::uint32_t larger_task_count = leaf_count % total_process_count;
-    const std::uint32_t begin_leaf_slot =
+    const std::uint32_t slot_count_to_sort = selected_sort_leaf_slot_count;
+    const std::uint32_t base_task_size = slot_count_to_sort / total_process_count;
+    const std::uint32_t larger_task_count = slot_count_to_sort % total_process_count;
+    const std::uint32_t begin_index =
         process_id * base_task_size + std::min(process_id, larger_task_count);
-    const std::uint32_t end_leaf_slot =
-        begin_leaf_slot + base_task_size + (process_id < larger_task_count ? 1U : 0U);
+    const std::uint32_t end_index =
+        begin_index + base_task_size + (process_id < larger_task_count ? 1U : 0U);
     const std::size_t target_score_capacity =
         static_cast<std::size_t>(total_process_count) * static_cast<std::size_t>(k_generate_collection_limit);
-    for (std::uint32_t leaf_slot = begin_leaf_slot; leaf_slot < end_leaf_slot; ++leaf_slot) {
+    for (std::uint32_t index = begin_index; index < end_index; ++index) {
+        const std::uint32_t leaf_slot = selected_sort_leaf_slots[index];
         double* target_score_begin =
             target_score_storage + static_cast<std::size_t>(leaf_slot) * target_score_capacity;
         std::sort(target_score_begin, target_score_begin + static_cast<std::ptrdiff_t>(target_score_capacity));

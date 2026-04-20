@@ -42,7 +42,11 @@ public:
         std::uint32_t process_id
     );
 
-    generate_run_result run(const generate_run_request& request, decision_selector& selector);
+    generate_run_result run(
+        const generate_run_request& request,
+        decision_selector& selector,
+        bool& need_larger_base_slice
+    );
     bool has_entered_run() const;
     bool finalize_collection(
         const std::vector<std::uint32_t>& uncovered_leaf_ids,
