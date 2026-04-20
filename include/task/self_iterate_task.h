@@ -1,6 +1,6 @@
 #pragma once
 
-#include "process/input_generator.h"
+#include "process/components/input_generator.h"
 
 #include <cstdint>
 

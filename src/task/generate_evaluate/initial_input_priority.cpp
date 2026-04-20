@@ -50,6 +50,11 @@ void single_target_initial_input_priority::push(double score) {
     sift_up(heap.size() - 1);
 }
 
+const initial_input_candidate& single_target_initial_input_priority::peek_best() const {
+    assert(!heap.empty());
+    return heap.front();
+}
+
 initial_input_candidate single_target_initial_input_priority::pop_best() {
     assert(!heap.empty());
 
@@ -171,15 +176,41 @@ double* initial_input_priorities::allocate_next_input_buffer() {
 
 void initial_input_priorities::push(
     const std::vector<std::uint32_t>& uncovered_target_ids,
-    const std::vector<double>& scores
+    const std::vector<double>& scores,
+    std::vector<head_changed_target>& head_changed_targets
 ) {
     assert(uncovered_target_ids.size() == scores.size());
+
+    head_changed_targets.clear();
+    head_changed_targets.reserve(uncovered_target_ids.size());
 
     for (std::size_t index = 0; index < uncovered_target_ids.size(); ++index) {
         const std::uint32_t target_id = uncovered_target_ids[index];
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
+
         if (scores[index] <= threshold_by_target_slot[target_slot]) {
-            priorities_by_target_slot[target_slot]->push(scores[index]);
+            single_target_initial_input_priority& priority =
+                *priorities_by_target_slot[target_slot];
+            const bool had_head_before = priority.size() != 0;
+            initial_input_candidate old_head {};
+            if (had_head_before) {
+                old_head = priority.peek_best();
+            }
+
+            priority.push(scores[index]);
+
+            const initial_input_candidate& new_head = priority.peek_best();
+            if (!had_head_before || new_head.input_slot != old_head.input_slot ||
+                new_head.score != old_head.score) {
+                head_changed_target changed_target;
+                changed_target.target_id = target_id;
+                changed_target.top1_score = new_head.score;
+                changed_target.input_values =
+                    shared_input_storage.input_values_storage.data() +
+                    static_cast<std::size_t>(new_head.input_slot) *
+                        shared_input_storage.parameter_count;
+                head_changed_targets.push_back(changed_target);
+            }
         }
     }
 
@@ -206,6 +237,33 @@ bool initial_input_priorities::pop_best_input(
         shared_input_storage.input_values_storage.data() +
         static_cast<std::size_t>(best_candidate.input_slot) * shared_input_storage.parameter_count;
     std::copy_n(stored_input_values, shared_input_storage.parameter_count, output_input_buffer);
+    if (output_score != nullptr) {
+        *output_score = best_candidate.score;
+    }
+    return true;
+}
+
+bool initial_input_priorities::peek_best_input(
+    std::uint32_t target_id,
+    const double*& output_input_values,
+    double* output_score
+) const {
+    const std::uint32_t target_slot = target_slot_by_target_id[target_id];
+
+    const std::unique_ptr<single_target_initial_input_priority>& priority =
+        priorities_by_target_slot[target_slot];
+    if (priority == nullptr || priority->size() == 0) {
+        output_input_values = nullptr;
+        if (output_score != nullptr) {
+            *output_score = 0.0;
+        }
+        return false;
+    }
+
+    const initial_input_candidate& best_candidate = priority->peek_best();
+    output_input_values =
+        shared_input_storage.input_values_storage.data() +
+        static_cast<std::size_t>(best_candidate.input_slot) * shared_input_storage.parameter_count;
     if (output_score != nullptr) {
         *output_score = best_candidate.score;
     }

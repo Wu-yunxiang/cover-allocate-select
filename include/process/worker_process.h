@@ -1,10 +1,10 @@
 #pragma once
 
-#include "process/process_base.h"
+#include "process/base_process.h"
 
 #include "shared/generate_evaluate_shared_state.h"
 
-class worker_process : public process_base {
+class worker_process : public base_process {
 public:
     explicit worker_process(
         shared_state& shared_state_ref,
@@ -12,7 +12,7 @@ public:
         std::uint64_t generator_seed,
         std::uint32_t process_id
     )
-        : process_base(shared_state_ref, shared_generate_state_ref, generator_seed, process_id) {}
+        : base_process(shared_state_ref, shared_generate_state_ref, generator_seed, process_id) {}
 
     void process() override;
 };

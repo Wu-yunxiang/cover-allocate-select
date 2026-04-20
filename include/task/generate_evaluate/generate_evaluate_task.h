@@ -1,7 +1,7 @@
 #pragma once
 
 #include "instrumentation/instrumentation_state.h"
-#include "process/input_generator.h"
+#include "process/components/input_generator.h"
 #include "shared/generate_evaluate_shared_state.h"
 #include "shared/shared_state.h"
 #include "task/generate_evaluate/initial_input_priority.h"
@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
+class decision_selector;
 
 enum class generate_run_end_reason {
     budget_exhausted,
@@ -40,20 +42,29 @@ public:
         std::uint32_t process_id
     );
 
-    generate_run_result run(const generate_run_request& request);
+    generate_run_result run(const generate_run_request& request, decision_selector& selector);
     bool has_entered_run() const;
     bool finalize_collection(
         const std::vector<std::uint32_t>& uncovered_leaf_ids,
-        const std::vector<double>& thresholds_for_uncovered_leaves
+        const std::vector<double>& thresholds_for_uncovered_leaves,
+        decision_selector& selector
     );
-    bool pop_best_input(std::uint32_t uncovered_leaf_id, double* output_input_buffer);
+    bool pop_best_input(
+        std::uint32_t uncovered_leaf_id,
+        double* output_input_buffer,
+        double& output_score,
+        bool& has_next_top1,
+        const double*& next_input_values,
+        double& next_score
+    );
 
 private:
     void finalize_collection_phase(
         const std::vector<std::uint32_t>& uncovered_leaf_ids,
-        const std::vector<double>& thresholds_for_uncovered_leaves
+        const std::vector<double>& thresholds_for_uncovered_leaves,
+        decision_selector& selector
     );
-    std::uint64_t run_input(const double* input_values);
+    std::uint64_t run_input(const double* input_values, decision_selector& selector);
 
     shared_state& shared;
     generate_evaluate_shared_state& shared_generate_state;

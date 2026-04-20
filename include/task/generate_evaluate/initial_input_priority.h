@@ -23,12 +23,19 @@ struct initial_input_candidate {
     std::uint32_t input_slot = 0;
 };
 
+struct head_changed_target {
+    std::uint32_t target_id = 0;
+    double top1_score = 0.0;
+    const double* input_values = nullptr;
+};
+
 class single_target_initial_input_priority {
 public:
     explicit single_target_initial_input_priority(shared_initial_input_storage& shared_input_storage_ref);
     ~single_target_initial_input_priority();
 
     void push(double score);
+    const initial_input_candidate& peek_best() const;
     initial_input_candidate pop_best();
 
     std::size_t size() const;
@@ -55,7 +62,16 @@ public:
     );
 
     double* allocate_next_input_buffer();
-    void push(const std::vector<std::uint32_t>& uncovered_target_ids, const std::vector<double>& scores);
+    void push(
+        const std::vector<std::uint32_t>& uncovered_target_ids,
+        const std::vector<double>& scores,
+        std::vector<head_changed_target>& head_changed_targets
+    );
+    bool peek_best_input(
+        std::uint32_t target_id,
+        const double*& output_input_values,
+        double* output_score
+    ) const;
     bool pop_best_input(std::uint32_t target_id, double* output_input_buffer, double* output_score);
     void update_target_thresholds(
         const std::vector<std::uint32_t>& uncovered_target_ids,
