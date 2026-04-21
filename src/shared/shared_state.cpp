@@ -179,20 +179,21 @@ void shared_state::load_target_history(std::vector<target_history_entry>& out_en
     pthread_rwlock_unlock(const_cast<pthread_rwlock_t*>(&target_history_lock));
 }
 
-void shared_state::update_target_history(
-    const std::vector<std::uint32_t>& leaf_ids,
-    double progress_ratio_sum_delta,
-    std::uint64_t sample_count_delta,
-    std::uint64_t failure_count_delta
+void shared_state::update_target_history_batch(
+    const std::vector<target_history_delta>& deltas
 ) {
+    if (deltas.empty()) {
+        return;
+    }
+
     pthread_rwlock_wrlock(&target_history_lock);
     target_history_entry* target_history_ptr =
         reinterpret_cast<target_history_entry*>(reinterpret_cast<char*>(this) + target_history_offset);
-    for (std::uint32_t leaf_id : leaf_ids) {
-        target_history_entry& entry = target_history_ptr[leaf_id];
-        entry.progress_ratio_sum += progress_ratio_sum_delta;
-        entry.sample_count += sample_count_delta;
-        entry.failure_count += failure_count_delta;
+    for (const target_history_delta& delta : deltas) {
+        target_history_entry& entry = target_history_ptr[delta.leaf_id];
+        entry.progress_ratio_sum += delta.progress_ratio_sum_delta;
+        entry.sample_count += delta.sample_count_delta;
+        entry.failure_count += delta.failure_count_delta;
     }
     pthread_rwlock_unlock(&target_history_lock);
 }

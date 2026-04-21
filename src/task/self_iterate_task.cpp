@@ -25,13 +25,13 @@ self_iterate_run_result self_iterate_task::run(
         0.0
     );
 
-    const std::vector<std::uint32_t>& uncovered_leaf_ids =
-        instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
-    if (uncovered_leaf_ids.empty()) {
-        return run_result;
-    }
-
     while (run_result.elapsed_ns < time_limit_ns) {
+        const std::vector<std::uint32_t>& uncovered_leaf_ids =
+            instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
+        if (uncovered_leaf_ids.empty()) {
+            return run_result;
+        }
+
         generator.next_input(generated_input_buffer.data());
 
         std::uniform_int_distribution<std::size_t> distribution(

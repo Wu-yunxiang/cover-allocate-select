@@ -29,7 +29,7 @@ public:
         optimizer& optimizer_ref,
         const instrumentation_static_state& instrumentation_static_ref,
         instrumentation_runtime_state& instrumentation_runtime_ref,
-        std::uint64_t selector_seed,
+        std::uint64_t task_seed,
         std::uint64_t& guided_iterate_count_ref
     );
 
@@ -42,7 +42,6 @@ public:
     guided_iterate_run_result run(std::uint64_t time_limit_ns, bool& need_larger_base_slice);
 
 private:
-    shared_state& shared;
     generate_evaluate_task& generate_evaluate_task_instance;
     optimizer& optimizer_instance;
     decision_selector decision_selector_instance;

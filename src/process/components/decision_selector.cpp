@@ -171,7 +171,8 @@ void decision_selector::refresh_from_history(
 }
 
 void decision_selector::commit_history_updates() {
-    std::vector<std::uint32_t> single_target_id(1, 0);
+    std::vector<target_history_delta> deltas;
+    deltas.reserve(target_data_by_slot.size());
 
     for (target_data& data : target_data_by_slot) {
         if (data.pending_progress_ratio_sum_delta == 0.0 &&
@@ -180,17 +181,26 @@ void decision_selector::commit_history_updates() {
             continue;
         }
 
-        single_target_id[0] = data.target_id;
-        shared.update_target_history(
-            single_target_id,
-            data.pending_progress_ratio_sum_delta,
-            data.pending_sample_count_delta,
-            data.pending_failure_count_delta
+        deltas.push_back(
+            target_history_delta {
+                data.target_id,
+                data.pending_progress_ratio_sum_delta,
+                data.pending_sample_count_delta,
+                data.pending_failure_count_delta
+            }
         );
+    }
 
-        data.progress_ratio_sum_base += data.pending_progress_ratio_sum_delta;
-        data.sample_count_base += data.pending_sample_count_delta;
-        data.failure_count_base += data.pending_failure_count_delta;
+    shared.update_target_history_batch(deltas);
+
+    for (const target_history_delta& delta : deltas) {
+        target_data& data = target_data_by_slot[
+            instrumentation_static.leaf_slot_by_node_id[delta.leaf_id]
+        ];
+
+        data.progress_ratio_sum_base += delta.progress_ratio_sum_delta;
+        data.sample_count_base += delta.sample_count_delta;
+        data.failure_count_base += delta.failure_count_delta;
         data.pending_progress_ratio_sum_delta = 0.0;
         data.pending_sample_count_delta = 0;
         data.pending_failure_count_delta = 0;

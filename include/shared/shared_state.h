@@ -16,6 +16,13 @@ struct target_history_entry {
     std::uint64_t failure_count = 0;
 };
 
+struct target_history_delta {
+    std::uint32_t leaf_id = 0;
+    double progress_ratio_sum_delta = 0.0;
+    std::uint64_t sample_count_delta = 0;
+    std::uint64_t failure_count_delta = 0;
+};
+
 struct shared_state {
     // 全局停机标志。true 表示所有进程应尽快结束运行。
     std::atomic<bool> shutdown {false};
@@ -107,14 +114,7 @@ struct shared_state {
     // 全量读取 target_history 快照。
     void load_target_history(std::vector<target_history_entry>& out_entries) const;
 
-    // 对 leaf_ids 中每个 leaf 对应的 target_history 项累加相同的增量。
-    // 这里的 leaf_id 直接使用原节点编号。
-    void update_target_history(
-        const std::vector<std::uint32_t>& leaf_ids,
-        double progress_ratio_sum_delta,
-        std::uint64_t sample_count_delta,
-        std::uint64_t failure_count_delta
-    );
+    void update_target_history_batch(const std::vector<target_history_delta>& deltas);
 
     // 读取当前 covered_leaf_order 的有效元素个数。
     std::uint64_t load_covered_leaf_count() const;

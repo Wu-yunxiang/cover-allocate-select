@@ -4,23 +4,33 @@
 
 #include <vector>
 
+namespace {
+
+std::uint64_t derive_selector_seed(std::uint64_t task_seed) {
+    std::uint64_t value = task_seed + 0x9E3779B97F4A7C15ULL;
+    value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    value = (value ^ (value >> 27)) * 0x94D049BB133111EBULL;
+    return value ^ (value >> 31);
+}
+
+}
+
 guided_iterate_task::guided_iterate_task(
     shared_state& shared_ref,
     generate_evaluate_task& generate_evaluate_task_ref,
     optimizer& optimizer_ref,
     const instrumentation_static_state& instrumentation_static_ref,
     instrumentation_runtime_state& instrumentation_runtime_ref,
-    std::uint64_t selector_seed,
+    std::uint64_t task_seed,
     std::uint64_t& guided_iterate_count_ref
 )
-    : shared(shared_ref),
-      generate_evaluate_task_instance(generate_evaluate_task_ref),
+    : generate_evaluate_task_instance(generate_evaluate_task_ref),
       optimizer_instance(optimizer_ref),
       decision_selector_instance(
           shared_ref,
           instrumentation_static_ref,
           instrumentation_runtime_ref,
-          selector_seed
+          derive_selector_seed(task_seed)
       ),
       guided_iterate_count(guided_iterate_count_ref) {}
 

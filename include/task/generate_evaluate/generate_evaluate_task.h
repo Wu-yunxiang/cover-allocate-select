@@ -1,9 +1,9 @@
 #pragma once
 
 #include "instrumentation/instrumentation_state.h"
+#include "process/components/coverage_feedback_sink.h"
 #include "process/components/input_generator.h"
 #include "shared/generate_evaluate_shared_state.h"
-#include "shared/shared_state.h"
 #include "task/generate_evaluate/initial_input_priority.h"
 
 #include <cstddef>
@@ -31,11 +31,11 @@ struct generate_run_result {
 class generate_evaluate_task {
 public:
     generate_evaluate_task(
-        shared_state& shared_ref,
         generate_evaluate_shared_state& shared_generate_state_ref,
         const instrumentation_static_state& instrumentation_static_ref,
         instrumentation_runtime_state& instrumentation_runtime_ref,
         input_generator& input_generator_ref,
+        coverage_feedback_sink& coverage_feedback_sink_ref,
         std::uint64_t& generated_count_ref,
         std::uint32_t process_id
     );
@@ -45,6 +45,7 @@ public:
         bool& need_larger_base_slice
     );
     bool has_entered_run() const;
+    bool collection_phase_completed() const;
     void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_leaf_ids);
     void consume_pending_top1_changes(std::vector<head_changed_target>& out_changes);
     bool finalize_collection(
@@ -67,11 +68,11 @@ private:
     );
     std::uint64_t run_input(const double* input_values);
 
-    shared_state& shared;
     generate_evaluate_shared_state& shared_generate_state;
     const instrumentation_static_state& instrumentation_static;
     instrumentation_runtime_state& instrumentation_runtime;
     input_generator& input_generator_instance;
+    coverage_feedback_sink& coverage_feedback_sink_instance;
     std::uint64_t& generated_count;
 
     initial_input_priorities initial_input_priority_state;

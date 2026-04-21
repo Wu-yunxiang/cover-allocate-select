@@ -9,19 +9,19 @@
 extern "C" void __function_under_cover_entry(const double* input_values);
 
 generate_evaluate_task::generate_evaluate_task(
-    shared_state& shared_ref,
     generate_evaluate_shared_state& shared_generate_state_ref,
     const instrumentation_static_state& instrumentation_static_ref,
     instrumentation_runtime_state& instrumentation_runtime_ref,
     input_generator& input_generator_ref,
+    coverage_feedback_sink& coverage_feedback_sink_ref,
     std::uint64_t& generated_count_ref,
     std::uint32_t process_id
 )
-    : shared(shared_ref),
-      shared_generate_state(shared_generate_state_ref),
+    : shared_generate_state(shared_generate_state_ref),
       instrumentation_static(instrumentation_static_ref),
       instrumentation_runtime(instrumentation_runtime_ref),
       input_generator_instance(input_generator_ref),
+      coverage_feedback_sink_instance(coverage_feedback_sink_ref),
       generated_count(generated_count_ref),
       initial_input_priority_state(
           static_cast<std::size_t>(instrumentation_static_ref.parameter_count),
@@ -107,6 +107,10 @@ generate_run_result generate_evaluate_task::run(
 
 bool generate_evaluate_task::has_entered_run() const {
     return has_entered_run_flag;
+}
+
+bool generate_evaluate_task::collection_phase_completed() const {
+    return collection_phase_completed_flag;
 }
 
 void generate_evaluate_task::update_covered_targets(
@@ -262,20 +266,6 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
     g_GE_function_execution_state.clear();
     __function_under_cover_entry(input_values);
 
-    std::vector<std::uint32_t> scored_leaf_ids;
-    std::vector<double> scores;
-    for (const marked_node_score& marked_node_score :
-         g_GE_function_execution_state.marked_node_scores) {
-        const std::uint32_t node_id = marked_node_score.node_id;
-        for (std::uint32_t leaf_id : instrumentation_runtime.uncovered_leaves_by_node[node_id].leaf_ids) {
-            scored_leaf_ids.push_back(leaf_id);
-            scores.push_back(
-                static_cast<double>(instrumentation_static.depth_by_node[leaf_id]) + 1.0 -
-                marked_node_score.score_to_subtract
-            );
-        }
-    }
-
     const auto core_end_time = std::chrono::steady_clock::now();
     std::uint64_t elapsed_ns = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -288,11 +278,25 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
                 core_end_time.time_since_epoch()
             ).count()
         );
-        shared.mark_covered_all_and_append_leaf(
+        coverage_feedback_sink_instance.record_new_coverage(
             g_GE_function_execution_state.newly_covered_node_ids,
             g_GE_function_execution_state.newly_covered_leaf_ids,
             now_ns
         );
+    }
+
+    std::vector<std::uint32_t> scored_leaf_ids;
+    std::vector<double> scores;
+    for (const marked_node_score& marked_node_score :
+         g_GE_function_execution_state.marked_node_scores) {
+        const std::uint32_t node_id = marked_node_score.node_id;
+        for (std::uint32_t leaf_id : instrumentation_runtime.uncovered_leaves_by_node[node_id].leaf_ids) {
+            scored_leaf_ids.push_back(leaf_id);
+            scores.push_back(
+                static_cast<double>(instrumentation_static.depth_by_node[leaf_id]) + 1.0 -
+                marked_node_score.score_to_subtract
+            );
+        }
     }
 
     if (!scored_leaf_ids.empty()) {
