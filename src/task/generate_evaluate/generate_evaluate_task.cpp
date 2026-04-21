@@ -1,5 +1,4 @@
 #include "task/generate_evaluate/generate_evaluate_task.h"
-#include "process/components/decision_selector.h"
 #include "task/generate_evaluate/generate_evaluate_constants.h"
 #include "task/generate_evaluate/GE_function_execution_state.h"
 
@@ -42,7 +41,6 @@ generate_evaluate_task::generate_evaluate_task(
 
 generate_run_result generate_evaluate_task::run(
     const generate_run_request& request,
-    decision_selector& selector,
     bool& need_larger_base_slice
 ) {
     generate_run_result run_result {};
@@ -64,8 +62,7 @@ generate_run_result generate_evaluate_task::run(
     if (should_finalize_collection()) {
         finalize_collection_phase(
             request.uncovered_leaf_ids,
-            request.thresholds_for_uncovered_leaves,
-            selector
+            request.thresholds_for_uncovered_leaves
         );
         run_result.end_reason = first_run_before_entering
                                     ? generate_run_end_reason::first_run_collection_finished
@@ -86,7 +83,7 @@ generate_run_result generate_evaluate_task::run(
     while (run_result.elapsed_ns < request.time_limit_ns) {
         input_generator_instance.next_input(generated_input_values.data());
 
-        const std::uint64_t input_elapsed_ns = run_input(generated_input_values.data(), selector);
+        const std::uint64_t input_elapsed_ns = run_input(generated_input_values.data());
         run_result.elapsed_ns += input_elapsed_ns;
         generated_count += 1;
         run_result.generated_input_count_delta += 1;
@@ -97,8 +94,7 @@ generate_run_result generate_evaluate_task::run(
         if (should_finalize_collection()) {
             finalize_collection_phase(
                 request.uncovered_leaf_ids,
-                request.thresholds_for_uncovered_leaves,
-                selector
+                request.thresholds_for_uncovered_leaves
             );
             run_result.end_reason = first_run_before_entering
                                         ? generate_run_end_reason::first_run_collection_finished
@@ -113,16 +109,27 @@ bool generate_evaluate_task::has_entered_run() const {
     return has_entered_run_flag;
 }
 
+void generate_evaluate_task::update_covered_targets(
+    const std::vector<std::uint32_t>& newly_covered_leaf_ids
+) {
+    initial_input_priority_state.update_covered_targets(newly_covered_leaf_ids);
+}
+
+void generate_evaluate_task::consume_pending_top1_changes(
+    std::vector<head_changed_target>& out_changes
+) {
+    initial_input_priority_state.consume_pending_top1_changes(out_changes);
+}
+
 bool generate_evaluate_task::finalize_collection(
     const std::vector<std::uint32_t>& uncovered_leaf_ids,
-    const std::vector<double>& thresholds_for_uncovered_leaves,
-    decision_selector& selector
+    const std::vector<double>& thresholds_for_uncovered_leaves
 ) {
     if (collection_phase_completed_flag) {
         return false;
     }
 
-    finalize_collection_phase(uncovered_leaf_ids, thresholds_for_uncovered_leaves, selector);
+    finalize_collection_phase(uncovered_leaf_ids, thresholds_for_uncovered_leaves);
     return true;
 }
 
@@ -169,8 +176,7 @@ bool generate_evaluate_task::pop_best_input(
 
 void generate_evaluate_task::finalize_collection_phase(
     const std::vector<std::uint32_t>& uncovered_leaf_ids,
-    const std::vector<double>& thresholds_for_uncovered_leaves,
-    decision_selector& selector
+    const std::vector<double>& thresholds_for_uncovered_leaves
 ) {
     if (collection_phase_completed_flag) {
         return;
@@ -248,45 +254,10 @@ void generate_evaluate_task::finalize_collection_phase(
         current_uncovered_leaf_ids_for_compact,
         current_thresholds_for_uncovered_leaves
     );
-    std::vector<head_changed_target> head_changed_targets;
-    head_changed_targets.reserve(current_uncovered_leaf_ids_for_compact.size());
-    for (std::uint32_t leaf_id : current_uncovered_leaf_ids_for_compact) {
-        const double* top1_input_values = nullptr;
-        double top1_score = 0.0;
-        if (!initial_input_priority_state.peek_best_input(leaf_id, top1_input_values, &top1_score)) {
-            head_changed_targets.push_back(
-                head_changed_target {
-                    leaf_id,
-                    0.0,
-                    nullptr
-                }
-            );
-        }
-    }
-    if (!head_changed_targets.empty()) {
-        selector.update_top1_batch(head_changed_targets);
-    }
     collection_phase_completed_flag = true;
 }
 
-std::uint64_t generate_evaluate_task::run_input(
-    const double* input_values,
-    decision_selector& selector
-) {
-    auto sync_newly_covered_leaf_ids = [&]() {
-        const std::uint64_t covered_leaf_count = shared.load_covered_leaf_count();
-        if (covered_leaf_count <= last_seen_covered_leaf_count) {
-            return;
-        }
-
-        std::vector<std::uint32_t> newly_covered_leaf_ids;
-        shared.load_newly_covered_leaf_ids_since(last_seen_covered_leaf_count, newly_covered_leaf_ids);
-        instrumentation_runtime.erase_covered_leaves(newly_covered_leaf_ids, instrumentation_static);
-        initial_input_priority_state.update_covered_targets(newly_covered_leaf_ids);
-        last_seen_covered_leaf_count += static_cast<std::uint64_t>(newly_covered_leaf_ids.size());
-    };
-    sync_newly_covered_leaf_ids();
-
+std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
     const auto core_begin_time = std::chrono::steady_clock::now();
     g_GE_function_execution_state.clear();
     __function_under_cover_entry(input_values);
@@ -332,11 +303,7 @@ std::uint64_t generate_evaluate_task::run_input(
             static_cast<std::size_t>(instrumentation_static.parameter_count),
             stored_input_values
         );
-        std::vector<head_changed_target> head_changed_targets;
-        initial_input_priority_state.push(scored_leaf_ids, scores, head_changed_targets);
-        if (!head_changed_targets.empty()) {
-            selector.update_top1_batch(head_changed_targets);
-        }
+        initial_input_priority_state.push(scored_leaf_ids, scores);
         const auto push_end_time = std::chrono::steady_clock::now();
         elapsed_ns += static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(

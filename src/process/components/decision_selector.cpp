@@ -15,17 +15,12 @@ decision_selector::decision_selector(
     shared_state& shared_ref,
     const instrumentation_static_state& instrumentation_static_ref,
     instrumentation_runtime_state& instrumentation_runtime_ref,
-    generate_evaluate_task& generate_evaluate_task_ref,
     std::uint64_t seed
 )
     : shared(shared_ref),
       instrumentation_static(instrumentation_static_ref),
       instrumentation_runtime(instrumentation_runtime_ref),
-      generate_evaluate_task_instance(generate_evaluate_task_ref),
       engine(seed),
-      last_seen_runtime_uncovered_target_count(
-          static_cast<std::uint64_t>(instrumentation_runtime_ref.uncovered_leaf_ids.leaf_ids.size())
-      ),
       target_data_by_slot(static_cast<std::size_t>(instrumentation_static_ref.leaf_count)),
       heap_position_by_target_slot(
           static_cast<std::size_t>(instrumentation_static_ref.leaf_count),
@@ -41,11 +36,13 @@ decision_selector::decision_selector(
 }
 
 bool decision_selector::select_target_input(
+    generate_evaluate_task& generate_evaluate_task_instance,
     std::uint32_t& target_id,
     double* output_input_buffer,
-    double& output_score
+    double& output_score,
+    bool pure_random_selection
 ) {
-    if ((engine() & 1ULL) == 0) {
+    if (pure_random_selection || (engine() & 1ULL) == 0) {
         const std::vector<std::uint32_t>& uncovered_leaf_ids =
             instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
         if (uncovered_leaf_ids.empty()) {
@@ -132,8 +129,10 @@ void decision_selector::update_after_iteration(
     const std::uint32_t target_slot = instrumentation_static.leaf_slot_by_node_id[target_id];
 
     target_data& data = target_data_by_slot[target_slot];
-    data.pending_progress_ratio_sum_delta += progress_ratio;
-    data.pending_sample_count_delta += 1;
+    if (progress_ratio != -1.0) {
+        data.pending_progress_ratio_sum_delta += progress_ratio;
+        data.pending_sample_count_delta += 1;
+    }
     if (count_failure) {
         data.pending_failure_count_delta += 1;
     }
@@ -141,31 +140,18 @@ void decision_selector::update_after_iteration(
     update_heap_for_target_slot(target_slot);
 }
 
-void decision_selector::update_covered_targets() {
-    const std::uint64_t current_uncovered_target_count = static_cast<std::uint64_t>(
-        instrumentation_runtime.uncovered_leaf_ids.leaf_ids.size()
-    );
-    if (current_uncovered_target_count == last_seen_runtime_uncovered_target_count) {
-        return;
-    }
-    assert(current_uncovered_target_count <= last_seen_runtime_uncovered_target_count);
+void decision_selector::update_covered_targets(
+    const std::vector<std::uint32_t>& newly_covered_leaf_ids
+) {
+    for (std::uint32_t target_id : newly_covered_leaf_ids) {
+        const std::uint32_t target_slot = instrumentation_static.leaf_slot_by_node_id[target_id];
+        assert(target_slot != k_invalid_node_id);
 
-    const std::vector<std::uint32_t>& leaf_position_by_node_id =
-        instrumentation_runtime.uncovered_leaf_ids.leaf_position_by_node_id;
-    for (std::uint32_t target_slot = 0;
-         target_slot < static_cast<std::uint32_t>(target_data_by_slot.size());
-         ++target_slot) {
         target_data& data = target_data_by_slot[target_slot];
-        if (leaf_position_by_node_id[data.target_id] != k_invalid_node_id) {
-            continue;
-        }
-
         data.initial_input_values = nullptr;
         data.top1_score = 0.0;
         remove_target_slot_from_heap(target_slot);
     }
-
-    last_seen_runtime_uncovered_target_count = current_uncovered_target_count;
 }
 
 void decision_selector::refresh_from_history(

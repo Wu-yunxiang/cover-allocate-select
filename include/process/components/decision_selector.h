@@ -16,14 +16,15 @@ public:
         shared_state& shared_ref,
         const instrumentation_static_state& instrumentation_static_ref,
         instrumentation_runtime_state& instrumentation_runtime_ref,
-        generate_evaluate_task& generate_evaluate_task_ref,
         std::uint64_t seed
     );
 
     bool select_target_input(
+        generate_evaluate_task& generate_evaluate_task_instance,
         std::uint32_t& target_id,
         double* output_input_buffer,
-        double& output_score
+        double& output_score,
+        bool pure_random_selection
     );
     void update_top1_batch(const std::vector<head_changed_target>& head_changed_targets);
     void update_after_iteration(
@@ -31,7 +32,7 @@ public:
         double progress_ratio,
         bool count_failure
     );
-    void update_covered_targets();
+    void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_leaf_ids);
     void refresh_from_history(const std::vector<target_history_entry>& history_entries);
     void commit_history_updates();
 
@@ -73,9 +74,7 @@ private:
     shared_state& shared;
     const instrumentation_static_state& instrumentation_static;
     instrumentation_runtime_state& instrumentation_runtime;
-    generate_evaluate_task& generate_evaluate_task_instance;
     std::mt19937_64 engine;
-    std::uint64_t last_seen_runtime_uncovered_target_count = 0;
 
     std::vector<target_data> target_data_by_slot;
 

@@ -29,6 +29,14 @@ struct head_changed_target {
     const double* input_values = nullptr;
 };
 
+constexpr std::uint32_t k_invalid_pending_top1_change_slot = static_cast<std::uint32_t>(-1);
+
+struct pending_head_changed_target {
+    std::uint32_t target_id = 0;
+    double top1_score = 0.0;
+    std::uint32_t input_slot = k_invalid_pending_top1_change_slot;
+};
+
 class single_target_initial_input_priority {
 public:
     explicit single_target_initial_input_priority(shared_initial_input_storage& shared_input_storage_ref);
@@ -62,11 +70,8 @@ public:
     );
 
     double* allocate_next_input_buffer();
-    void push(
-        const std::vector<std::uint32_t>& uncovered_target_ids,
-        const std::vector<double>& scores,
-        std::vector<head_changed_target>& head_changed_targets
-    );
+    void push(const std::vector<std::uint32_t>& uncovered_target_ids, const std::vector<double>& scores);
+    void consume_pending_top1_changes(std::vector<head_changed_target>& out_changes);
     bool peek_best_input(
         std::uint32_t target_id,
         const double*& output_input_values,
@@ -89,8 +94,16 @@ public:
     void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_target_ids);
 
 private:
+    void set_pending_top1_change(
+        std::uint32_t target_id,
+        double top1_score,
+        std::uint32_t input_slot
+    );
+
     shared_initial_input_storage shared_input_storage;
     const std::vector<std::uint32_t>& target_slot_by_target_id;
     std::vector<std::unique_ptr<single_target_initial_input_priority>> priorities_by_target_slot;
     std::vector<double> threshold_by_target_slot;
+    std::vector<pending_head_changed_target> pending_top1_changes;
+    std::vector<std::uint32_t> pending_top1_change_index_by_target_slot;
 };

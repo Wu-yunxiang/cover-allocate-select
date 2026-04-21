@@ -10,8 +10,6 @@
 #include <cstdint>
 #include <vector>
 
-class decision_selector;
-
 enum class generate_run_end_reason {
     budget_exhausted,
     collection_transition_processed,
@@ -44,14 +42,14 @@ public:
 
     generate_run_result run(
         const generate_run_request& request,
-        decision_selector& selector,
         bool& need_larger_base_slice
     );
     bool has_entered_run() const;
+    void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_leaf_ids);
+    void consume_pending_top1_changes(std::vector<head_changed_target>& out_changes);
     bool finalize_collection(
         const std::vector<std::uint32_t>& uncovered_leaf_ids,
-        const std::vector<double>& thresholds_for_uncovered_leaves,
-        decision_selector& selector
+        const std::vector<double>& thresholds_for_uncovered_leaves
     );
     bool pop_best_input(
         std::uint32_t uncovered_leaf_id,
@@ -65,10 +63,9 @@ public:
 private:
     void finalize_collection_phase(
         const std::vector<std::uint32_t>& uncovered_leaf_ids,
-        const std::vector<double>& thresholds_for_uncovered_leaves,
-        decision_selector& selector
+        const std::vector<double>& thresholds_for_uncovered_leaves
     );
-    std::uint64_t run_input(const double* input_values, decision_selector& selector);
+    std::uint64_t run_input(const double* input_values);
 
     shared_state& shared;
     generate_evaluate_shared_state& shared_generate_state;
@@ -82,6 +79,5 @@ private:
 
     bool collection_phase_completed_flag = false;
     bool has_entered_run_flag = false;
-    std::uint64_t last_seen_covered_leaf_count = 0;
     std::uint32_t local_process_id = 0;
 };

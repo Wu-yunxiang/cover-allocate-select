@@ -21,6 +21,10 @@ public:
         const double* input_values
     );
 
+    std::size_t load_parameter_count() const {
+        return parameter_count;
+    }
+
 private:
     void (*function_under_cover_entry)(const double* input_values) = nullptr;
     std::size_t parameter_count = 0;
