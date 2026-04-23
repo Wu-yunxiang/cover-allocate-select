@@ -1,11 +1,11 @@
 #pragma once
 
-#include "instrumentation/instrumentation_state.h"
 #include "process/components/input_generator.h"
 #include "process/components/optimizer.h"
 
 #include <cstdint>
 #include <random>
+#include <vector>
 
 struct self_iterate_run_result {
     std::uint64_t elapsed_ns = 0;
@@ -17,7 +17,7 @@ public:
     self_iterate_task(
         input_generator& generator_ref,
         optimizer& optimizer_ref,
-        instrumentation_runtime_state& instrumentation_runtime_ref,
+        const std::vector<std::uint32_t>& current_uncovered_leaf_ids_ref,
         std::uint64_t seed,
         std::uint64_t& self_iterate_count_ref
     );
@@ -27,7 +27,7 @@ public:
 private:
     input_generator& generator;
     optimizer& optimizer_instance;
-    instrumentation_runtime_state& instrumentation_runtime;
+    const std::vector<std::uint32_t>& current_uncovered_leaf_ids;
     std::mt19937_64 engine;
     std::uint64_t& self_iterate_count;
 };

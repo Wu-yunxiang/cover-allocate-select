@@ -108,12 +108,11 @@ base_process::base_process(
           g_instrumentation_static,
           runtime_for_current_round,
           generate_input_generator,
-          *this,
+          static_cast<coverage_updater&>(*this),
           local_counters.generated_count,
           process_id
       ),
       guided_iterate_task_runner(
-          shared_state_ref,
           generate_evaluate_task_runner,
           optimizer_instance,
           g_instrumentation_static,
@@ -124,7 +123,7 @@ base_process::base_process(
       self_iterate_task_runner(
           self_iterate_input_generator,
           optimizer_instance,
-          runtime_for_current_round,
+          runtime_for_current_round.uncovered_leaf_ids.leaf_ids,
           derive_component_seed(root_seed, process_id, component_seed_tag::self_input),
           local_counters.self_iterate_count
       ),
@@ -188,29 +187,28 @@ void base_process::handle_base_slice_feedback(
     shared.try_double_base_slice_unit_ns(observed_base_slice_unit_ns);
 }
 
-std::vector<double> base_process::build_thresholds_for(
-    const std::vector<std::uint32_t>& uncovered_leaf_ids,
-    bool force_large_thresholds
-) const {
-    std::vector<double> thresholds(
-        uncovered_leaf_ids.size(),
+std::vector<double> base_process::build_uncovered_leaf_thresholds(bool force_large_thresholds) const {
+    std::vector<double> uncovered_leaf_thresholds(
+        static_cast<std::size_t>(g_instrumentation_static.leaf_count),
         k_invalid_threshold
     );
-    if (uncovered_leaf_ids.empty()) {
-        return thresholds;
+    const std::vector<std::uint32_t>& current_uncovered_leaf_ids =
+        runtime_for_current_round.uncovered_leaf_ids.leaf_ids;
+    if (current_uncovered_leaf_ids.empty()) {
+        return uncovered_leaf_thresholds;
     }
 
     if (force_large_thresholds) {
         std::fill(
-            thresholds.begin(),
-            thresholds.end(),
-            k_unexpected_guided_empty_threshold
+            uncovered_leaf_thresholds.begin(),
+            uncovered_leaf_thresholds.end(),
+            k_padding_score
         );
-        return thresholds;
+        return uncovered_leaf_thresholds;
     }
 
     if (!generate_evaluate_task_runner.collection_phase_completed()) {
-        return thresholds;
+        return uncovered_leaf_thresholds;
     }
 
     const double current_uncovered_count =
@@ -229,8 +227,7 @@ std::vector<double> base_process::build_thresholds_for(
             generate_slices_next / generate_slices_current
     );
 
-    for (std::size_t index = 0; index < uncovered_leaf_ids.size(); ++index) {
-        const std::uint32_t leaf_id = uncovered_leaf_ids[index];
+    for (std::uint32_t leaf_id : current_uncovered_leaf_ids) {
         const std::uint32_t leaf_slot = g_instrumentation_static.leaf_slot_by_node_id[leaf_id];
         const double pressure =
             static_cast<double>(last_round_random_attempt_count) * 2.0 / current_uncovered_count +
@@ -242,16 +239,16 @@ std::vector<double> base_process::build_thresholds_for(
             0.0,
             1.0
         );
-        thresholds[index] = shared_generate.query_threshold_by_percentile(leaf_slot, percentile);
+        uncovered_leaf_thresholds[leaf_slot] =
+            shared_generate.query_threshold_by_percentile(leaf_slot, percentile);
     }
 
-    return thresholds;
+    return uncovered_leaf_thresholds;
 }
 
-void base_process::record_new_coverage(
+void base_process::update_new_coverage(
     const std::vector<std::uint32_t>& newly_covered_all_ids,
-    const std::vector<std::uint32_t>& newly_covered_leaf_ids,
-    std::uint64_t now_ns
+    const std::vector<std::uint32_t>& newly_covered_leaf_ids
 ) {
     std::vector<std::uint32_t> fresh_local_leaf_ids;
     fresh_local_leaf_ids.reserve(newly_covered_leaf_ids.size());
@@ -267,7 +264,7 @@ void base_process::record_new_coverage(
     shared.mark_covered_all_and_append_leaf(
         newly_covered_all_ids,
         fresh_local_leaf_ids,
-        now_ns
+        load_now_ns()
     );
 
     if (!fresh_local_leaf_ids.empty()) {
@@ -330,7 +327,9 @@ void base_process::process() {
 
         const auto run_guided_with_budget =
             [&](std::uint64_t time_limit_ns) -> guided_iterate_run_result {
-                shared.load_target_history(target_history_snapshot);
+                const std::vector<std::uint32_t>& current_uncovered_leaf_ids =
+                    runtime_for_current_round.uncovered_leaf_ids.leaf_ids;
+                shared.load_target_history(current_uncovered_leaf_ids, target_history_snapshot);
                 guided_iterate_task_runner.prepare_for_run(
                     guided_pending_covered_leaf_ids,
                     target_history_snapshot
@@ -342,7 +341,8 @@ void base_process::process() {
                     !runtime_for_current_round.uncovered_leaf_ids.leaf_ids.empty();
                 const guided_iterate_run_result run_result =
                     guided_iterate_task_runner.run(time_limit_ns, need_larger_base_slice);
-                guided_iterate_task_runner.commit_history_updates();
+                guided_iterate_task_runner.commit_history_updates(guided_history_deltas_buffer);
+                shared.update_target_history_batch(guided_history_deltas_buffer);
                 handle_base_slice_feedback(need_larger_base_slice, base_slice_unit_ns);
                 current_round_random_attempt_count += run_result.guided_iterate_count_delta;
 
@@ -365,18 +365,13 @@ void base_process::process() {
             }
 
             if (task_id == 0) {
-                const std::vector<std::uint32_t> uncovered_leaf_ids_snapshot =
-                    runtime_for_current_round.uncovered_leaf_ids.leaf_ids;
-                const std::vector<double> thresholds_for_uncovered_leaves = build_thresholds_for(
-                    uncovered_leaf_ids_snapshot,
-                    force_large_thresholds_for_round
-                );
+                const std::vector<double> uncovered_leaf_thresholds =
+                    build_uncovered_leaf_thresholds(force_large_thresholds_for_round);
                 bool need_larger_base_slice = false;
                 const generate_run_result run_result = generate_evaluate_task_runner.run(
                     generate_run_request {
                         base_slice_unit_ns,
-                        uncovered_leaf_ids_snapshot,
-                        thresholds_for_uncovered_leaves
+                        uncovered_leaf_thresholds
                     },
                     need_larger_base_slice
                 );

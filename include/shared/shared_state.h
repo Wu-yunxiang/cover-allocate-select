@@ -111,8 +111,12 @@ struct shared_state {
     // 发布新 plan，并返回更新后的版本号。
     std::uint64_t publish_plan(const allocation_plan& new_plan);
 
-    // 全量读取 target_history 快照。
-    void load_target_history(std::vector<target_history_entry>& out_entries) const;
+    // 按需读取 leaf_ids 对应的 target_history 项。
+    // out_entries 的顺序与 leaf_ids 一一对应。
+    void load_target_history(
+        const std::vector<std::uint32_t>& leaf_ids,
+        std::vector<target_history_entry>& out_entries
+    ) const;
 
     void update_target_history_batch(const std::vector<target_history_delta>& deltas);
 

@@ -33,14 +33,11 @@ single_target_initial_input_priority::single_target_initial_input_priority(
     heap.reserve(k_generate_collection_limit);
 }
 
-single_target_initial_input_priority::~single_target_initial_input_priority() {
-    for (const initial_input_candidate& candidate : heap) {
-        decrement_ref_count(candidate.input_slot);
-    }
-}
-
 void single_target_initial_input_priority::push(double score) {
-    assert(static_cast<std::size_t>(shared_input_storage.current_input_slot) < shared_input_storage.input_reference_counts.size());
+    assert(
+        static_cast<std::size_t>(shared_input_storage.current_input_slot) <
+        shared_input_storage.input_reference_counts.size()
+    );
 
     initial_input_candidate candidate;
     candidate.score = score;
@@ -75,6 +72,13 @@ std::size_t single_target_initial_input_priority::size() const {
     return heap.size();
 }
 
+void single_target_initial_input_priority::clear() {
+    for (const initial_input_candidate& candidate : heap) {
+        decrement_ref_count(candidate.input_slot);
+    }
+    heap.clear();
+}
+
 void single_target_initial_input_priority::compact_by_threshold(double threshold) {
     std::size_t write_index = 0;
     for (std::size_t read_index = 0; read_index < heap.size(); ++read_index) {
@@ -93,7 +97,7 @@ void single_target_initial_input_priority::compact_by_threshold(double threshold
     heapify();
 }
 
-std::size_t single_target_initial_input_priority::copy_remaining_scores(double* output_score_buffer) const {
+std::size_t single_target_initial_input_priority::copy_all_scores(double* output_score_buffer) const {
     for (std::size_t score_index = 0; score_index < heap.size(); ++score_index) {
         output_score_buffer[score_index] = heap[score_index].score;
     }
@@ -101,7 +105,9 @@ std::size_t single_target_initial_input_priority::copy_remaining_scores(double* 
 }
 
 void single_target_initial_input_priority::decrement_ref_count(std::uint32_t input_slot) {
-    assert(static_cast<std::size_t>(input_slot) < shared_input_storage.input_reference_counts.size());
+    assert(
+        static_cast<std::size_t>(input_slot) < shared_input_storage.input_reference_counts.size()
+    );
     assert(shared_input_storage.input_reference_counts[input_slot] != 0);
 
     shared_input_storage.input_reference_counts[input_slot] -= 1;
@@ -156,19 +162,21 @@ void single_target_initial_input_priority::heapify() {
 initial_input_priorities::initial_input_priorities(
     std::size_t parameter_count,
     std::uint32_t target_count,
-    const std::vector<std::uint32_t>& target_slot_by_target_id_ref
+    const std::vector<std::uint32_t>& target_slot_by_target_id_ref,
+    const std::vector<std::uint32_t>& current_uncovered_target_ids_ref
 )
     : shared_input_storage(parameter_count),
       target_slot_by_target_id(target_slot_by_target_id_ref),
-      priorities_by_target_slot(target_count),
-      threshold_by_target_slot(target_count, k_invalid_threshold),
+      current_uncovered_target_ids(current_uncovered_target_ids_ref),
+      priorities_by_target_slot(),
+      current_uncovered_target_thresholds(target_count, k_invalid_threshold),
       pending_top1_changes(),
       pending_top1_change_index_by_target_slot(target_count, k_invalid_pending_top1_change_slot) {
-    pending_top1_changes.reserve(target_count);
+    priorities_by_target_slot.reserve(target_count);
     for (std::uint32_t target_slot = 0; target_slot < target_count; ++target_slot) {
-        priorities_by_target_slot[target_slot] =
-            std::make_unique<single_target_initial_input_priority>(shared_input_storage);
+        priorities_by_target_slot.emplace_back(shared_input_storage);
     }
+    pending_top1_changes.reserve(target_count);
 }
 
 double* initial_input_priorities::allocate_next_input_buffer() {
@@ -178,18 +186,17 @@ double* initial_input_priorities::allocate_next_input_buffer() {
 }
 
 void initial_input_priorities::push(
-    const std::vector<std::uint32_t>& uncovered_target_ids,
+    const std::vector<std::uint32_t>& scored_target_ids,
     const std::vector<double>& scores
 ) {
-    assert(uncovered_target_ids.size() == scores.size());
+    assert(scored_target_ids.size() == scores.size());
 
-    for (std::size_t index = 0; index < uncovered_target_ids.size(); ++index) {
-        const std::uint32_t target_id = uncovered_target_ids[index];
+    for (std::size_t index = 0; index < scored_target_ids.size(); ++index) {
+        const std::uint32_t target_id = scored_target_ids[index];
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
 
-        if (scores[index] <= threshold_by_target_slot[target_slot]) {
-            single_target_initial_input_priority& priority =
-                *priorities_by_target_slot[target_slot];
+        if (scores[index] <= current_uncovered_target_thresholds[target_slot]) {
+            single_target_initial_input_priority& priority = priorities_by_target_slot[target_slot];
             const bool had_head_before = priority.size() != 0;
             initial_input_candidate old_head {};
             if (had_head_before) {
@@ -247,13 +254,12 @@ bool initial_input_priorities::pop_best_input(
 ) {
     const std::uint32_t target_slot = target_slot_by_target_id[target_id];
 
-    const std::unique_ptr<single_target_initial_input_priority>& priority =
-        priorities_by_target_slot[target_slot];
-    if (priority == nullptr || priority->size() == 0) {
+    single_target_initial_input_priority& priority = priorities_by_target_slot[target_slot];
+    if (priority.size() == 0) {
         return false;
     }
 
-    const initial_input_candidate best_candidate = priority->pop_best();
+    const initial_input_candidate best_candidate = priority.pop_best();
     const double* stored_input_values =
         shared_input_storage.input_values_storage.data() +
         static_cast<std::size_t>(best_candidate.input_slot) * shared_input_storage.parameter_count;
@@ -271,9 +277,8 @@ bool initial_input_priorities::peek_best_input(
 ) const {
     const std::uint32_t target_slot = target_slot_by_target_id[target_id];
 
-    const std::unique_ptr<single_target_initial_input_priority>& priority =
-        priorities_by_target_slot[target_slot];
-    if (priority == nullptr || priority->size() == 0) {
+    const single_target_initial_input_priority& priority = priorities_by_target_slot[target_slot];
+    if (priority.size() == 0) {
         output_input_values = nullptr;
         if (output_score != nullptr) {
             *output_score = 0.0;
@@ -281,7 +286,7 @@ bool initial_input_priorities::peek_best_input(
         return false;
     }
 
-    const initial_input_candidate& best_candidate = priority->peek_best();
+    const initial_input_candidate& best_candidate = priority.peek_best();
     output_input_values =
         shared_input_storage.input_values_storage.data() +
         static_cast<std::size_t>(best_candidate.input_slot) * shared_input_storage.parameter_count;
@@ -291,53 +296,46 @@ bool initial_input_priorities::peek_best_input(
     return true;
 }
 
-void initial_input_priorities::update_target_thresholds(
-    const std::vector<std::uint32_t>& uncovered_target_ids,
-    const std::vector<double>& thresholds_for_uncovered_targets
+void initial_input_priorities::update_uncovered_target_thresholds(
+    const std::vector<double>& uncovered_target_thresholds
 ) {
-    assert(uncovered_target_ids.size() == thresholds_for_uncovered_targets.size());
+    assert(uncovered_target_thresholds.size() == current_uncovered_target_thresholds.size());
 
-    for (std::size_t index = 0; index < uncovered_target_ids.size(); ++index) {
-        const std::uint32_t target_id = uncovered_target_ids[index];
+    for (std::uint32_t target_id : current_uncovered_target_ids) {
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
-        threshold_by_target_slot[target_slot] = thresholds_for_uncovered_targets[index];
+        current_uncovered_target_thresholds[target_slot] = uncovered_target_thresholds[target_slot];
     }
 }
 
-void initial_input_priorities::compact_uncovered_targets_by_thresholds(
-    const std::vector<std::uint32_t>& uncovered_target_ids,
-    const std::vector<double>& thresholds_for_uncovered_targets
-) {
-    assert(uncovered_target_ids.size() == thresholds_for_uncovered_targets.size());
-
-    for (std::size_t index = 0; index < uncovered_target_ids.size(); ++index) {
-        const std::uint32_t target_id = uncovered_target_ids[index];
+void initial_input_priorities::compact_uncovered_targets_by_thresholds() {
+    for (std::uint32_t target_id : current_uncovered_target_ids) {
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
-        single_target_initial_input_priority& priority = *priorities_by_target_slot[target_slot];
+        single_target_initial_input_priority& priority = priorities_by_target_slot[target_slot];
         const bool had_head_before = priority.size() != 0;
-        priority.compact_by_threshold(thresholds_for_uncovered_targets[index]);
+        priority.compact_by_threshold(current_uncovered_target_thresholds[target_slot]);
         if (had_head_before && priority.size() == 0) {
             set_pending_top1_change(target_id, 0.0, k_invalid_pending_top1_change_slot);
         }
     }
 }
 
-void initial_input_priorities::copy_remaining_scores(
-    const std::vector<std::uint32_t>& uncovered_target_ids,
+void initial_input_priorities::copy_uncovered_target_scores(
     const std::vector<double*>& output_score_buffers_for_uncovered_targets,
     std::vector<std::size_t>& copied_score_counts
 ) const {
-    assert(uncovered_target_ids.size() == output_score_buffers_for_uncovered_targets.size());
+    assert(current_uncovered_target_ids.size() == output_score_buffers_for_uncovered_targets.size());
 
     copied_score_counts.clear();
-    copied_score_counts.reserve(uncovered_target_ids.size());
+    copied_score_counts.reserve(current_uncovered_target_ids.size());
 
-    for (std::size_t index = 0; index < uncovered_target_ids.size(); ++index) {
-        const std::uint32_t target_id = uncovered_target_ids[index];
+    for (std::size_t index = 0; index < current_uncovered_target_ids.size(); ++index) {
+        const std::uint32_t target_id = current_uncovered_target_ids[index];
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
 
         copied_score_counts.push_back(
-           priorities_by_target_slot[target_slot]->copy_remaining_scores(output_score_buffers_for_uncovered_targets[index])
+            priorities_by_target_slot[target_slot].copy_all_scores(
+                output_score_buffers_for_uncovered_targets[index]
+            )
         );
     }
 }
@@ -347,8 +345,7 @@ void initial_input_priorities::update_covered_targets(
 ) {
     for (std::uint32_t target_id : newly_covered_target_ids) {
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
-        priorities_by_target_slot[target_slot].reset();
-        set_pending_top1_change(target_id, 0.0, k_invalid_pending_top1_change_slot);
+        priorities_by_target_slot[target_slot].clear();
     }
 }
 

@@ -1,4 +1,4 @@
-#include "task/guided_iterate_task.h"
+#include "task/guided_iterate/guided_iterate_task.h"
 
 #include "task/generate_evaluate/generate_evaluate_task.h"
 
@@ -16,45 +16,39 @@ std::uint64_t derive_selector_seed(std::uint64_t task_seed) {
 }
 
 guided_iterate_task::guided_iterate_task(
-    shared_state& shared_ref,
     generate_evaluate_task& generate_evaluate_task_ref,
     optimizer& optimizer_ref,
     const instrumentation_static_state& instrumentation_static_ref,
-    instrumentation_runtime_state& instrumentation_runtime_ref,
+    const instrumentation_runtime_state& instrumentation_runtime_ref,
     std::uint64_t task_seed,
     std::uint64_t& guided_iterate_count_ref
 )
     : generate_evaluate_task_instance(generate_evaluate_task_ref),
       optimizer_instance(optimizer_ref),
       decision_selector_instance(
-          shared_ref,
-          instrumentation_static_ref,
-          instrumentation_runtime_ref,
+          instrumentation_runtime_ref.uncovered_leaf_ids.leaf_ids,
+          instrumentation_static_ref.leaf_node_ids,
+          instrumentation_static_ref.leaf_slot_by_node_id,
           derive_selector_seed(task_seed)
       ),
       guided_iterate_count(guided_iterate_count_ref) {}
 
-void guided_iterate_task::enter_experiment_mode() {
-    experiment_mode_entered = true;
-}
-
 void guided_iterate_task::prepare_for_run(
     const std::vector<std::uint32_t>& newly_covered_leaf_ids,
-    const std::vector<target_history_entry>& history_entries
+    const std::vector<target_history_entry>& current_uncovered_histories
 ) {
-    decision_selector_instance.update_covered_targets(newly_covered_leaf_ids);
-
     std::vector<head_changed_target> head_changed_targets;
     generate_evaluate_task_instance.consume_pending_top1_changes(head_changed_targets);
     if (!head_changed_targets.empty()) {
-        decision_selector_instance.update_top1_batch(head_changed_targets);
+        decision_selector_instance.apply_top1_changes(head_changed_targets);
     }
 
-    decision_selector_instance.refresh_from_history(history_entries);
+    decision_selector_instance.refresh_from_history(current_uncovered_histories);
+    decision_selector_instance.rebuild_heap(newly_covered_leaf_ids);
 }
 
-void guided_iterate_task::commit_history_updates() {
-    decision_selector_instance.commit_history_updates();
+void guided_iterate_task::commit_history_updates(std::vector<target_history_delta>& out_deltas) {
+    decision_selector_instance.commit_history_updates(out_deltas);
 }
 
 guided_iterate_run_result guided_iterate_task::run(
@@ -62,7 +56,6 @@ guided_iterate_run_result guided_iterate_task::run(
     bool& need_larger_base_slice
 ) {
     guided_iterate_run_result run_result {};
-    const bool pure_random_selection = !experiment_mode_entered;
     std::vector<double> selected_input_buffer(optimizer_instance.load_parameter_count(), 0.0);
 
     while (run_result.elapsed_ns < time_limit_ns) {
@@ -73,7 +66,7 @@ guided_iterate_run_result guided_iterate_task::run(
             target_id,
             selected_input_buffer.data(),
             current_score,
-            pure_random_selection
+            true
         );
         if (!popped) {
             run_result.end_reason = guided_iterate_run_end_reason::no_selectable_target;
@@ -90,7 +83,7 @@ guided_iterate_run_result guided_iterate_task::run(
             current_score > 0.0
                 ? (current_score - optimizer_result.best_score) / current_score
                 : -1.0,
-            experiment_mode_entered && !optimizer_result.succeeded
+            false
         );
 
         run_result.elapsed_ns += optimizer_result.elapsed_ns;

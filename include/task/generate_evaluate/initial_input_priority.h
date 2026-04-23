@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
-#include <memory>
 #include <vector>
 
 struct shared_initial_input_storage {
@@ -40,7 +39,6 @@ struct pending_head_changed_target {
 class single_target_initial_input_priority {
 public:
     explicit single_target_initial_input_priority(shared_initial_input_storage& shared_input_storage_ref);
-    ~single_target_initial_input_priority();
 
     void push(double score);
     const initial_input_candidate& peek_best() const;
@@ -48,8 +46,9 @@ public:
 
     std::size_t size() const;
 
+    void clear();
     void compact_by_threshold(double threshold);
-    std::size_t copy_remaining_scores(double* output_score_buffer) const;
+    std::size_t copy_all_scores(double* output_score_buffer) const;
 
 private:
     void decrement_ref_count(std::uint32_t input_slot);
@@ -66,11 +65,12 @@ public:
     initial_input_priorities(
         std::size_t parameter_count,
         std::uint32_t target_count,
-        const std::vector<std::uint32_t>& target_slot_by_target_id_ref
+        const std::vector<std::uint32_t>& target_slot_by_target_id_ref,
+        const std::vector<std::uint32_t>& current_uncovered_target_ids_ref
     );
 
     double* allocate_next_input_buffer();
-    void push(const std::vector<std::uint32_t>& uncovered_target_ids, const std::vector<double>& scores);
+    void push(const std::vector<std::uint32_t>& scored_target_ids, const std::vector<double>& scores);
     void consume_pending_top1_changes(std::vector<head_changed_target>& out_changes);
     bool peek_best_input(
         std::uint32_t target_id,
@@ -78,16 +78,9 @@ public:
         double* output_score
     ) const;
     bool pop_best_input(std::uint32_t target_id, double* output_input_buffer, double* output_score);
-    void update_target_thresholds(
-        const std::vector<std::uint32_t>& uncovered_target_ids,
-        const std::vector<double>& thresholds_for_uncovered_targets
-    );
-    void compact_uncovered_targets_by_thresholds(
-        const std::vector<std::uint32_t>& uncovered_target_ids,
-        const std::vector<double>& thresholds_for_uncovered_targets
-    );
-    void copy_remaining_scores(
-        const std::vector<std::uint32_t>& uncovered_target_ids,
+    void update_uncovered_target_thresholds(const std::vector<double>& uncovered_target_thresholds);
+    void compact_uncovered_targets_by_thresholds();
+    void copy_uncovered_target_scores(
         const std::vector<double*>& output_score_buffers_for_uncovered_targets,
         std::vector<std::size_t>& copied_score_counts
     ) const;
@@ -102,8 +95,9 @@ private:
 
     shared_initial_input_storage shared_input_storage;
     const std::vector<std::uint32_t>& target_slot_by_target_id;
-    std::vector<std::unique_ptr<single_target_initial_input_priority>> priorities_by_target_slot;
-    std::vector<double> threshold_by_target_slot;
+    const std::vector<std::uint32_t>& current_uncovered_target_ids;
+    std::vector<single_target_initial_input_priority> priorities_by_target_slot;
+    std::vector<double> current_uncovered_target_thresholds;
     std::vector<pending_head_changed_target> pending_top1_changes;
     std::vector<std::uint32_t> pending_top1_change_index_by_target_slot;
 };

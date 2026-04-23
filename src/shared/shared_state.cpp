@@ -168,14 +168,17 @@ std::uint64_t shared_state::publish_plan(const allocation_plan& new_plan) {
     return version;
 }
 
-void shared_state::load_target_history(std::vector<target_history_entry>& out_entries) const {
-    const std::size_t entry_count = static_cast<std::size_t>(target_history_entry_count);
-    out_entries.resize(entry_count);
-
+void shared_state::load_target_history(
+    const std::vector<std::uint32_t>& leaf_ids,
+    std::vector<target_history_entry>& out_entries
+) const {
+    out_entries.resize(leaf_ids.size());
     pthread_rwlock_rdlock(const_cast<pthread_rwlock_t*>(&target_history_lock));
     const target_history_entry* target_history_ptr =
         reinterpret_cast<const target_history_entry*>(reinterpret_cast<const char*>(this) + target_history_offset);
-    std::memcpy(out_entries.data(), target_history_ptr, sizeof(target_history_entry) * entry_count);
+    for (std::size_t index = 0; index < leaf_ids.size(); ++index) {
+        out_entries[index] = target_history_ptr[leaf_ids[index]];
+    }
     pthread_rwlock_unlock(const_cast<pthread_rwlock_t*>(&target_history_lock));
 }
 

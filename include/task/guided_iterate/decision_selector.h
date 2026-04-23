@@ -1,6 +1,5 @@
 #pragma once
 
-#include "instrumentation/instrumentation_state.h"
 #include "shared/shared_state.h"
 #include "task/generate_evaluate/initial_input_priority.h"
 
@@ -13,9 +12,9 @@ class generate_evaluate_task;
 class decision_selector {
 public:
     decision_selector(
-        shared_state& shared_ref,
-        const instrumentation_static_state& instrumentation_static_ref,
-        instrumentation_runtime_state& instrumentation_runtime_ref,
+        const std::vector<std::uint32_t>& current_uncovered_leaf_ids_ref,
+        const std::vector<std::uint32_t>& leaf_node_ids_ref,
+        const std::vector<std::uint32_t>& leaf_slot_by_node_id_ref,
         std::uint64_t seed
     );
 
@@ -26,20 +25,19 @@ public:
         double& output_score,
         bool pure_random_selection
     );
-    void update_top1_batch(const std::vector<head_changed_target>& head_changed_targets);
+    void apply_top1_changes(const std::vector<head_changed_target>& head_changed_targets);
     void update_after_iteration(
         std::uint32_t target_id,
         double progress_ratio,
         bool count_failure
     );
-    void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_leaf_ids);
-    void refresh_from_history(const std::vector<target_history_entry>& history_entries);
-    void commit_history_updates();
+    void refresh_from_history(const std::vector<target_history_entry>& current_uncovered_histories);
+    void rebuild_heap(const std::vector<std::uint32_t>& newly_covered_leaf_ids);
+    void commit_history_updates(std::vector<target_history_delta>& out_deltas);
 
 private:
     struct target_data {
-        std::uint32_t target_id = k_invalid_node_id;
-        std::uint32_t condition_count = 0;
+        std::uint32_t target_id;
         double top1_score = 0.0;
         const double* initial_input_values = nullptr;
         double progress_ratio_sum_base = 0.0;
@@ -55,14 +53,7 @@ private:
         target_data* data = nullptr;
     };
 
-    void update_top1(
-        std::uint32_t target_id,
-        const double* input_values,
-        double top1_score
-    );
     double compute_priority_value(const target_data& data) const;
-
-    void rebuild_heap();
 
     void update_heap_for_target_slot(std::uint32_t target_slot);
     void remove_target_slot_from_heap(std::uint32_t target_slot);
@@ -71,9 +62,8 @@ private:
     void sift_down(std::uint32_t heap_position);
     void swap_heap_positions(std::uint32_t left_position, std::uint32_t right_position);
 
-    shared_state& shared;
-    const instrumentation_static_state& instrumentation_static;
-    instrumentation_runtime_state& instrumentation_runtime;
+    const std::vector<std::uint32_t>& current_uncovered_leaf_ids;
+    const std::vector<std::uint32_t>& leaf_slot_by_node_id;
     std::mt19937_64 engine;
 
     std::vector<target_data> target_data_by_slot;

@@ -1,37 +1,36 @@
-#include "process/components/decision_selector.h"
+#include "task/guided_iterate/decision_selector.h"
 
 #include "task/generate_evaluate/generate_evaluate_task.h"
 
+#include <algorithm>
 #include <cassert>
 #include <limits>
 
 namespace {
 
-constexpr std::uint32_t k_invalid_heap_position = k_invalid_node_id;
+constexpr std::uint32_t k_invalid_heap_position = static_cast<std::uint32_t>(-1);
 
 }
 
 decision_selector::decision_selector(
-    shared_state& shared_ref,
-    const instrumentation_static_state& instrumentation_static_ref,
-    instrumentation_runtime_state& instrumentation_runtime_ref,
+    const std::vector<std::uint32_t>& current_uncovered_leaf_ids_ref,
+    const std::vector<std::uint32_t>& leaf_node_ids_ref,
+    const std::vector<std::uint32_t>& leaf_slot_by_node_id_ref,
     std::uint64_t seed
 )
-    : shared(shared_ref),
-      instrumentation_static(instrumentation_static_ref),
-      instrumentation_runtime(instrumentation_runtime_ref),
+    : current_uncovered_leaf_ids(current_uncovered_leaf_ids_ref),
+      leaf_slot_by_node_id(leaf_slot_by_node_id_ref),
       engine(seed),
-      target_data_by_slot(static_cast<std::size_t>(instrumentation_static_ref.leaf_count)),
+      target_data_by_slot(leaf_node_ids_ref.size()),
       heap_position_by_target_slot(
-          static_cast<std::size_t>(instrumentation_static_ref.leaf_count),
+          leaf_node_ids_ref.size(),
           k_invalid_heap_position
       ) {
     for (std::uint32_t target_slot = 0;
-         target_slot < static_cast<std::uint32_t>(instrumentation_static_ref.leaf_count);
+         target_slot < static_cast<std::uint32_t>(leaf_node_ids_ref.size());
          ++target_slot) {
         target_data& data = target_data_by_slot[target_slot];
-        data.target_id = instrumentation_static_ref.leaf_node_ids[target_slot];
-        data.condition_count = instrumentation_static_ref.depth_by_node[data.target_id] + 1;
+        data.target_id = leaf_node_ids_ref[target_slot];
     }
 }
 
@@ -43,17 +42,15 @@ bool decision_selector::select_target_input(
     bool pure_random_selection
 ) {
     if (pure_random_selection || (engine() & 1ULL) == 0) {
-        const std::vector<std::uint32_t>& uncovered_leaf_ids =
-            instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
-        if (uncovered_leaf_ids.empty()) {
+        if (current_uncovered_leaf_ids.empty()) {
             return false;
         }
 
         std::uniform_int_distribution<std::size_t> distribution(
             0,
-            uncovered_leaf_ids.size() - 1
+            current_uncovered_leaf_ids.size() - 1
         );
-        target_id = uncovered_leaf_ids[distribution(engine)];
+        target_id = current_uncovered_leaf_ids[distribution(engine)];
     } else {
         if (priority_heap.empty()) {
             return false;
@@ -73,16 +70,10 @@ bool decision_selector::select_target_input(
             next_input_values,
             next_score
         )) {
-        const std::uint32_t target_slot = instrumentation_static.leaf_slot_by_node_id[target_id];
-
-        target_data& data = target_data_by_slot[target_slot];
-        data.initial_input_values = nullptr;
-        data.top1_score = 0.0;
-        remove_target_slot_from_heap(target_slot);
         return false;
     }
 
-    const std::uint32_t target_slot = instrumentation_static.leaf_slot_by_node_id[target_id];
+    const std::uint32_t target_slot = leaf_slot_by_node_id[target_id];
 
     target_data& data = target_data_by_slot[target_slot];
     if (has_next_top1) {
@@ -97,27 +88,14 @@ bool decision_selector::select_target_input(
     return true;
 }
 
-void decision_selector::update_top1(
-    std::uint32_t target_id,
-    const double* input_values,
-    double top1_score
-) {
-    const std::uint32_t target_slot = instrumentation_static.leaf_slot_by_node_id[target_id];
-
-    target_data& data = target_data_by_slot[target_slot];
-    data.initial_input_values = input_values;
-    data.top1_score = top1_score;
-}
-
-void decision_selector::update_top1_batch(
+void decision_selector::apply_top1_changes(
     const std::vector<head_changed_target>& head_changed_targets
 ) {
     for (const head_changed_target& head_changed_target : head_changed_targets) {
-        update_top1(
-            head_changed_target.target_id,
-            head_changed_target.input_values,
-            head_changed_target.top1_score
-        );
+        const std::uint32_t target_slot = leaf_slot_by_node_id[head_changed_target.target_id];
+        target_data& data = target_data_by_slot[target_slot];
+        data.initial_input_values = head_changed_target.input_values;
+        data.top1_score = head_changed_target.top1_score;
     }
 }
 
@@ -126,7 +104,7 @@ void decision_selector::update_after_iteration(
     double progress_ratio,
     bool count_failure
 ) {
-    const std::uint32_t target_slot = instrumentation_static.leaf_slot_by_node_id[target_id];
+    const std::uint32_t target_slot = leaf_slot_by_node_id[target_id];
 
     target_data& data = target_data_by_slot[target_slot];
     if (progress_ratio != -1.0) {
@@ -137,28 +115,25 @@ void decision_selector::update_after_iteration(
         data.pending_failure_count_delta += 1;
     }
 
+    if (data.initial_input_values == nullptr) {
+        return;
+    }
+
     update_heap_for_target_slot(target_slot);
 }
 
-void decision_selector::update_covered_targets(
-    const std::vector<std::uint32_t>& newly_covered_leaf_ids
-) {
-    for (std::uint32_t target_id : newly_covered_leaf_ids) {
-        const std::uint32_t target_slot = instrumentation_static.leaf_slot_by_node_id[target_id];
-        assert(target_slot != k_invalid_node_id);
-
-        target_data& data = target_data_by_slot[target_slot];
-        data.initial_input_values = nullptr;
-        data.top1_score = 0.0;
-        remove_target_slot_from_heap(target_slot);
-    }
-}
-
 void decision_selector::refresh_from_history(
-    const std::vector<target_history_entry>& history_entries
+    const std::vector<target_history_entry>& current_uncovered_histories
 ) {
-    for (target_data& data : target_data_by_slot) {
-        const target_history_entry& history_entry = history_entries[data.target_id];
+    assert(
+        current_uncovered_leaf_ids.size() == current_uncovered_histories.size()
+    );
+
+    for (std::size_t index = 0; index < current_uncovered_leaf_ids.size(); ++index) {
+        const std::uint32_t target_slot =
+            leaf_slot_by_node_id[current_uncovered_leaf_ids[index]];
+        target_data& data = target_data_by_slot[target_slot];
+        const target_history_entry& history_entry = current_uncovered_histories[index];
         data.progress_ratio_sum_base = history_entry.progress_ratio_sum;
         data.sample_count_base = history_entry.sample_count;
         data.failure_count_base = history_entry.failure_count;
@@ -166,22 +141,21 @@ void decision_selector::refresh_from_history(
         data.pending_sample_count_delta = 0;
         data.pending_failure_count_delta = 0;
     }
-
-    rebuild_heap();
 }
 
-void decision_selector::commit_history_updates() {
-    std::vector<target_history_delta> deltas;
-    deltas.reserve(target_data_by_slot.size());
+void decision_selector::commit_history_updates(std::vector<target_history_delta>& out_deltas) {
+    out_deltas.clear();
+    out_deltas.reserve(current_uncovered_leaf_ids.size());
 
-    for (target_data& data : target_data_by_slot) {
+    for (std::uint32_t target_id : current_uncovered_leaf_ids) {
+        target_data& data = target_data_by_slot[leaf_slot_by_node_id[target_id]];
         if (data.pending_progress_ratio_sum_delta == 0.0 &&
             data.pending_sample_count_delta == 0 &&
             data.pending_failure_count_delta == 0) {
             continue;
         }
 
-        deltas.push_back(
+        out_deltas.push_back(
             target_history_delta {
                 data.target_id,
                 data.pending_progress_ratio_sum_delta,
@@ -189,21 +163,6 @@ void decision_selector::commit_history_updates() {
                 data.pending_failure_count_delta
             }
         );
-    }
-
-    shared.update_target_history_batch(deltas);
-
-    for (const target_history_delta& delta : deltas) {
-        target_data& data = target_data_by_slot[
-            instrumentation_static.leaf_slot_by_node_id[delta.leaf_id]
-        ];
-
-        data.progress_ratio_sum_base += delta.progress_ratio_sum_delta;
-        data.sample_count_base += delta.sample_count_delta;
-        data.failure_count_base += delta.failure_count_delta;
-        data.pending_progress_ratio_sum_delta = 0.0;
-        data.pending_sample_count_delta = 0;
-        data.pending_failure_count_delta = 0;
     }
 }
 
@@ -240,39 +199,38 @@ double decision_selector::compute_priority_value(const target_data& data) const 
            (failure_square * failure_square + 1.0);
 }
 
-void decision_selector::rebuild_heap() {
-    priority_heap.clear();
-    std::fill(
-        heap_position_by_target_slot.begin(),
-        heap_position_by_target_slot.end(),
-        k_invalid_heap_position
-    );
+void decision_selector::rebuild_heap(
+    const std::vector<std::uint32_t>& newly_covered_leaf_ids
+) {
+    for (std::uint32_t target_id : newly_covered_leaf_ids) {
+        const std::uint32_t target_slot = leaf_slot_by_node_id[target_id];
+        target_data& data = target_data_by_slot[target_slot];
+        data.initial_input_values = nullptr;
+        data.top1_score = 0.0;
+        remove_target_slot_from_heap(target_slot);
+    }
 
-    for (std::uint32_t target_slot = 0;
-         target_slot < static_cast<std::uint32_t>(target_data_by_slot.size());
-         ++target_slot) {
-        if (target_data_by_slot[target_slot].initial_input_values == nullptr) {
+    for (std::uint32_t target_id : current_uncovered_leaf_ids) {
+        const std::uint32_t target_slot = leaf_slot_by_node_id[target_id];
+        const target_data& data = target_data_by_slot[target_slot];
+        if (data.initial_input_values == nullptr) {
+            remove_target_slot_from_heap(target_slot);
             continue;
         }
 
-        insert_target_slot_into_heap(target_slot);
+        if (heap_position_by_target_slot[target_slot] == k_invalid_heap_position) {
+            insert_target_slot_into_heap(target_slot);
+            continue;
+        }
+
+        update_heap_for_target_slot(target_slot);
     }
 }
 
 void decision_selector::update_heap_for_target_slot(std::uint32_t target_slot) {
-    const target_data& data = target_data_by_slot[target_slot];
-    if (data.initial_input_values == nullptr) {
-        remove_target_slot_from_heap(target_slot);
-        return;
-    }
-
     const std::uint32_t heap_position = heap_position_by_target_slot[target_slot];
-    if (heap_position == k_invalid_heap_position) {
-        insert_target_slot_into_heap(target_slot);
-        return;
-    }
-
-    priority_heap[heap_position].priority_value = compute_priority_value(data);
+    priority_heap[heap_position].priority_value =
+        compute_priority_value(target_data_by_slot[target_slot]);
     sift_up(heap_position);
     sift_down(heap_position);
 }
@@ -292,7 +250,7 @@ void decision_selector::remove_target_slot_from_heap(std::uint32_t target_slot) 
     priority_heap[heap_position] = priority_heap.back();
     priority_heap.pop_back();
     const std::uint32_t moved_target_slot =
-        instrumentation_static.leaf_slot_by_node_id[priority_heap[heap_position].data->target_id];
+        leaf_slot_by_node_id[priority_heap[heap_position].data->target_id];
     heap_position_by_target_slot[moved_target_slot] = heap_position;
     sift_up(heap_position);
     sift_down(heap_position);
@@ -356,9 +314,9 @@ void decision_selector::swap_heap_positions(
     priority_heap[right_position] = left_entry;
 
     const std::uint32_t left_target_slot =
-        instrumentation_static.leaf_slot_by_node_id[priority_heap[left_position].data->target_id];
+        leaf_slot_by_node_id[priority_heap[left_position].data->target_id];
     const std::uint32_t right_target_slot =
-        instrumentation_static.leaf_slot_by_node_id[priority_heap[right_position].data->target_id];
+        leaf_slot_by_node_id[priority_heap[right_position].data->target_id];
     heap_position_by_target_slot[left_target_slot] = left_position;
     heap_position_by_target_slot[right_target_slot] = right_position;
 }
