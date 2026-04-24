@@ -34,11 +34,6 @@ single_target_initial_input_priority::single_target_initial_input_priority(
 }
 
 void single_target_initial_input_priority::push(double score) {
-    assert(
-        static_cast<std::size_t>(shared_input_storage.current_input_slot) <
-        shared_input_storage.input_reference_counts.size()
-    );
-
     initial_input_candidate candidate;
     candidate.score = score;
     candidate.input_slot = shared_input_storage.current_input_slot;
@@ -105,11 +100,6 @@ std::size_t single_target_initial_input_priority::copy_all_scores(double* output
 }
 
 void single_target_initial_input_priority::decrement_ref_count(std::uint32_t input_slot) {
-    assert(
-        static_cast<std::size_t>(input_slot) < shared_input_storage.input_reference_counts.size()
-    );
-    assert(shared_input_storage.input_reference_counts[input_slot] != 0);
-
     shared_input_storage.input_reference_counts[input_slot] -= 1;
     if (shared_input_storage.input_reference_counts[input_slot] == 0) {
         shared_input_storage.free_input_slots.push_back(input_slot);
@@ -169,7 +159,7 @@ initial_input_priorities::initial_input_priorities(
       target_slot_by_target_id(target_slot_by_target_id_ref),
       current_uncovered_target_ids(current_uncovered_target_ids_ref),
       priorities_by_target_slot(),
-      current_uncovered_target_thresholds(target_count, k_invalid_threshold),
+      target_thresholds_by_slot(target_count, k_invalid_threshold),
       pending_top1_changes(),
       pending_top1_change_index_by_target_slot(target_count, k_invalid_pending_top1_change_slot) {
     priorities_by_target_slot.reserve(target_count);
@@ -195,7 +185,7 @@ void initial_input_priorities::push(
         const std::uint32_t target_id = scored_target_ids[index];
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
 
-        if (scores[index] <= current_uncovered_target_thresholds[target_slot]) {
+        if (scores[index] <= target_thresholds_by_slot[target_slot]) {
             single_target_initial_input_priority& priority = priorities_by_target_slot[target_slot];
             const bool had_head_before = priority.size() != 0;
             initial_input_candidate old_head {};
@@ -297,13 +287,13 @@ bool initial_input_priorities::peek_best_input(
 }
 
 void initial_input_priorities::update_uncovered_target_thresholds(
-    const std::vector<double>& uncovered_target_thresholds
+    const std::vector<double>& target_thresholds_by_slot_values
 ) {
-    assert(uncovered_target_thresholds.size() == current_uncovered_target_thresholds.size());
+    assert(target_thresholds_by_slot_values.size() == target_thresholds_by_slot.size());
 
     for (std::uint32_t target_id : current_uncovered_target_ids) {
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
-        current_uncovered_target_thresholds[target_slot] = uncovered_target_thresholds[target_slot];
+        target_thresholds_by_slot[target_slot] = target_thresholds_by_slot_values[target_slot];
     }
 }
 
@@ -312,7 +302,7 @@ void initial_input_priorities::compact_uncovered_targets_by_thresholds() {
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
         single_target_initial_input_priority& priority = priorities_by_target_slot[target_slot];
         const bool had_head_before = priority.size() != 0;
-        priority.compact_by_threshold(current_uncovered_target_thresholds[target_slot]);
+        priority.compact_by_threshold(target_thresholds_by_slot[target_slot]);
         if (had_head_before && priority.size() == 0) {
             set_pending_top1_change(target_id, 0.0, k_invalid_pending_top1_change_slot);
         }

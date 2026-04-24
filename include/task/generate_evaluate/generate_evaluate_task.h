@@ -18,7 +18,7 @@ enum class generate_run_end_reason {
 
 struct generate_run_request {
     std::uint64_t time_limit_ns;
-    const std::vector<double>& uncovered_leaf_thresholds;
+    const std::vector<double>& leaf_thresholds_by_slot;
 };
 
 struct generate_run_result {
@@ -56,7 +56,7 @@ public:
     );
 
 private:
-    void finalize_collection_phase(const std::vector<double>& uncovered_leaf_thresholds);
+    void finalize_collection_phase(const std::vector<double>& leaf_thresholds_by_slot);
     std::uint64_t run_input(const double* input_values);
 
     generate_evaluate_shared_state& shared_generate_state;

@@ -37,6 +37,7 @@ public:
         const std::vector<target_history_entry>& current_uncovered_histories
     );
     void commit_history_updates(std::vector<target_history_delta>& out_deltas);
+    void enter_experiment_mode();
     guided_iterate_run_result run(std::uint64_t time_limit_ns, bool& need_larger_base_slice);
 
 private:
@@ -44,4 +45,5 @@ private:
     optimizer& optimizer_instance;
     decision_selector decision_selector_instance;
     std::uint64_t& guided_iterate_count;
+    bool experiment_mode_entered = false;
 };

@@ -61,7 +61,7 @@ generate_run_result generate_evaluate_task::run(
     };
 
     if (should_finalize_collection()) {
-        finalize_collection_phase(request.uncovered_leaf_thresholds);
+        finalize_collection_phase(request.leaf_thresholds_by_slot);
         run_result.end_reason = first_run_before_entering
                                     ? generate_run_end_reason::first_run_collection_finished
                                     : generate_run_end_reason::collection_transition_processed;
@@ -69,7 +69,7 @@ generate_run_result generate_evaluate_task::run(
     }
     if (collection_phase_completed_flag) {
         initial_input_priority_state.update_uncovered_target_thresholds(
-            request.uncovered_leaf_thresholds
+            request.leaf_thresholds_by_slot
         );
     }
 
@@ -89,7 +89,7 @@ generate_run_result generate_evaluate_task::run(
         }
 
         if (should_finalize_collection()) {
-            finalize_collection_phase(request.uncovered_leaf_thresholds);
+            finalize_collection_phase(request.leaf_thresholds_by_slot);
             run_result.end_reason = first_run_before_entering
                                         ? generate_run_end_reason::first_run_collection_finished
                                         : generate_run_end_reason::collection_transition_processed;
@@ -157,13 +157,13 @@ bool generate_evaluate_task::pop_best_input(
 }
 
 void generate_evaluate_task::finalize_collection_phase(
-    const std::vector<double>& uncovered_leaf_thresholds
+    const std::vector<double>& leaf_thresholds_by_slot
 ) {
     if (collection_phase_completed_flag) {
         return;
     }
     assert(
-        uncovered_leaf_thresholds.size() == instrumentation_static.leaf_node_ids.size()
+        leaf_thresholds_by_slot.size() == instrumentation_static.leaf_node_ids.size()
     );
 
     const std::vector<std::uint32_t>& current_uncovered_leaf_ids =
@@ -217,7 +217,7 @@ void generate_evaluate_task::finalize_collection_phase(
     );
 
     initial_input_priority_state.update_uncovered_target_thresholds(
-        uncovered_leaf_thresholds
+        leaf_thresholds_by_slot
     );
     initial_input_priority_state.compact_uncovered_targets_by_thresholds();
     collection_phase_completed_flag = true;

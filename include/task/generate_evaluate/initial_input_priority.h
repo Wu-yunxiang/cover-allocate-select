@@ -78,7 +78,7 @@ public:
         double* output_score
     ) const;
     bool pop_best_input(std::uint32_t target_id, double* output_input_buffer, double* output_score);
-    void update_uncovered_target_thresholds(const std::vector<double>& uncovered_target_thresholds);
+    void update_uncovered_target_thresholds(const std::vector<double>& target_thresholds_by_slot);
     void compact_uncovered_targets_by_thresholds();
     void copy_uncovered_target_scores(
         const std::vector<double*>& output_score_buffers_for_uncovered_targets,
@@ -97,7 +97,7 @@ private:
     const std::vector<std::uint32_t>& target_slot_by_target_id;
     const std::vector<std::uint32_t>& current_uncovered_target_ids;
     std::vector<single_target_initial_input_priority> priorities_by_target_slot;
-    std::vector<double> current_uncovered_target_thresholds;
+    std::vector<double> target_thresholds_by_slot;
     std::vector<pending_head_changed_target> pending_top1_changes;
     std::vector<std::uint32_t> pending_top1_change_index_by_target_slot;
 };

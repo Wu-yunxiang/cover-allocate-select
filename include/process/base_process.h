@@ -61,7 +61,7 @@ private:
     void clear_round_new_coverage();
     void clear_guided_pending_covered();
     void handle_base_slice_feedback(bool need_larger_base_slice, std::uint64_t observed_base_slice_unit_ns);
-    std::vector<double> build_uncovered_leaf_thresholds(bool force_large_thresholds) const;
+    std::vector<double> build_leaf_thresholds_by_slot(bool force_large_thresholds) const;
 
     std::uint32_t local_process_id = 0;
     std::uint64_t last_seen_covered_leaf_count = 0;

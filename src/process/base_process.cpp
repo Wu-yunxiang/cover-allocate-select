@@ -187,28 +187,28 @@ void base_process::handle_base_slice_feedback(
     shared.try_double_base_slice_unit_ns(observed_base_slice_unit_ns);
 }
 
-std::vector<double> base_process::build_uncovered_leaf_thresholds(bool force_large_thresholds) const {
-    std::vector<double> uncovered_leaf_thresholds(
+std::vector<double> base_process::build_leaf_thresholds_by_slot(bool force_large_thresholds) const {
+    std::vector<double> leaf_thresholds_by_slot(
         static_cast<std::size_t>(g_instrumentation_static.leaf_count),
         k_invalid_threshold
     );
     const std::vector<std::uint32_t>& current_uncovered_leaf_ids =
         runtime_for_current_round.uncovered_leaf_ids.leaf_ids;
     if (current_uncovered_leaf_ids.empty()) {
-        return uncovered_leaf_thresholds;
+        return leaf_thresholds_by_slot;
     }
 
     if (force_large_thresholds) {
         std::fill(
-            uncovered_leaf_thresholds.begin(),
-            uncovered_leaf_thresholds.end(),
+            leaf_thresholds_by_slot.begin(),
+            leaf_thresholds_by_slot.end(),
             k_padding_score
         );
-        return uncovered_leaf_thresholds;
+        return leaf_thresholds_by_slot;
     }
 
     if (!generate_evaluate_task_runner.collection_phase_completed()) {
-        return uncovered_leaf_thresholds;
+        return leaf_thresholds_by_slot;
     }
 
     const double current_uncovered_count =
@@ -239,11 +239,11 @@ std::vector<double> base_process::build_uncovered_leaf_thresholds(bool force_lar
             0.0,
             1.0
         );
-        uncovered_leaf_thresholds[leaf_slot] =
+        leaf_thresholds_by_slot[leaf_slot] =
             shared_generate.query_threshold_by_percentile(leaf_slot, percentile);
     }
 
-    return uncovered_leaf_thresholds;
+    return leaf_thresholds_by_slot;
 }
 
 void base_process::update_new_coverage(
@@ -365,13 +365,13 @@ void base_process::process() {
             }
 
             if (task_id == 0) {
-                const std::vector<double> uncovered_leaf_thresholds =
-                    build_uncovered_leaf_thresholds(force_large_thresholds_for_round);
+                const std::vector<double> leaf_thresholds_by_slot =
+                    build_leaf_thresholds_by_slot(force_large_thresholds_for_round);
                 bool need_larger_base_slice = false;
                 const generate_run_result run_result = generate_evaluate_task_runner.run(
                     generate_run_request {
                         base_slice_unit_ns,
-                        uncovered_leaf_thresholds
+                        leaf_thresholds_by_slot
                     },
                     need_larger_base_slice
                 );

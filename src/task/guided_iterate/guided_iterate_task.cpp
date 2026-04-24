@@ -51,12 +51,17 @@ void guided_iterate_task::commit_history_updates(std::vector<target_history_delt
     decision_selector_instance.commit_history_updates(out_deltas);
 }
 
+void guided_iterate_task::enter_experiment_mode() {
+    experiment_mode_entered = true;
+}
+
 guided_iterate_run_result guided_iterate_task::run(
     std::uint64_t time_limit_ns,
     bool& need_larger_base_slice
 ) {
     guided_iterate_run_result run_result {};
     std::vector<double> selected_input_buffer(optimizer_instance.load_parameter_count(), 0.0);
+    const bool pure_random_selection = !experiment_mode_entered;
 
     while (run_result.elapsed_ns < time_limit_ns) {
         std::uint32_t target_id = 0;
@@ -66,7 +71,7 @@ guided_iterate_run_result guided_iterate_task::run(
             target_id,
             selected_input_buffer.data(),
             current_score,
-            true
+            pure_random_selection
         );
         if (!popped) {
             run_result.end_reason = guided_iterate_run_end_reason::no_selectable_target;
@@ -83,7 +88,7 @@ guided_iterate_run_result guided_iterate_task::run(
             current_score > 0.0
                 ? (current_score - optimizer_result.best_score) / current_score
                 : -1.0,
-            false
+            experiment_mode_entered && !optimizer_result.succeeded
         );
 
         run_result.elapsed_ns += optimizer_result.elapsed_ns;
