@@ -26,9 +26,6 @@ public:
     guided_iterate_task(
         generate_evaluate_task& generate_evaluate_task_ref,
         optimizer& optimizer_ref,
-        const instrumentation_static_state& instrumentation_static_ref,
-        const instrumentation_runtime_state& instrumentation_runtime_ref,
-        std::uint64_t task_seed,
         std::uint64_t& guided_iterate_count_ref
     );
 

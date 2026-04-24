@@ -17,8 +17,6 @@ public:
     self_iterate_task(
         input_generator& generator_ref,
         optimizer& optimizer_ref,
-        const std::vector<std::uint32_t>& current_uncovered_leaf_ids_ref,
-        std::uint64_t seed,
         std::uint64_t& self_iterate_count_ref
     );
 

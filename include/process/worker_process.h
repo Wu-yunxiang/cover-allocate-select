@@ -9,13 +9,13 @@ public:
     explicit worker_process(
         shared_state& shared_state_ref,
         generate_evaluate_shared_state& shared_generate_state_ref,
-        std::uint64_t generator_seed,
+        std::uint64_t process_seed,
         std::uint32_t process_id
     )
         : base_process(
               shared_state_ref,
               shared_generate_state_ref,
-              generator_seed,
+              process_seed,
               process_id
           ) {}
 

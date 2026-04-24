@@ -10,33 +10,27 @@ extern "C" void __function_under_cover_entry(const double* input_values);
 
 generate_evaluate_task::generate_evaluate_task(
     generate_evaluate_shared_state& shared_generate_state_ref,
-    const instrumentation_static_state& instrumentation_static_ref,
-    instrumentation_runtime_state& instrumentation_runtime_ref,
     input_generator& input_generator_ref,
-    coverage_updater& coverage_updater_ref,
     std::uint64_t& generated_count_ref,
     std::uint32_t process_id
 )
     : shared_generate_state(shared_generate_state_ref),
-      instrumentation_static(instrumentation_static_ref),
-      instrumentation_runtime(instrumentation_runtime_ref),
       input_generator_instance(input_generator_ref),
-      coverage_updater_instance(coverage_updater_ref),
       generated_count(generated_count_ref),
       initial_input_priority_state(
-          static_cast<std::size_t>(instrumentation_static_ref.parameter_count),
-          static_cast<std::uint32_t>(instrumentation_static_ref.leaf_count),
-          instrumentation_static_ref.leaf_slot_by_node_id,
-          instrumentation_runtime_ref.uncovered_leaf_ids.leaf_ids
+          static_cast<std::size_t>(g_instrumentation_static.parameter_count),
+          static_cast<std::uint32_t>(g_instrumentation_static.leaf_count),
+          g_instrumentation_static.leaf_slot_by_node_id,
+          g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids
       ),
       next_shared_score_index_by_leaf_slot(
-          static_cast<std::size_t>(instrumentation_static_ref.leaf_count),
+          static_cast<std::size_t>(g_instrumentation_static.leaf_count),
           0
       ),
       local_process_id(process_id) {
     g_GE_function_execution_state.initialize(
-        static_cast<std::uint32_t>(instrumentation_static_ref.node_count),
-        static_cast<std::uint32_t>(instrumentation_static_ref.leaf_count)
+        static_cast<std::uint32_t>(g_instrumentation_static.node_count),
+        static_cast<std::uint32_t>(g_instrumentation_static.leaf_count)
     );
 }
 
@@ -74,7 +68,7 @@ generate_run_result generate_evaluate_task::run(
     }
 
     std::vector<double> generated_input_values(
-        static_cast<std::size_t>(instrumentation_static.parameter_count),
+        static_cast<std::size_t>(g_instrumentation_static.parameter_count),
         0.0
     );
     while (run_result.elapsed_ns < request.time_limit_ns) {
@@ -137,7 +131,7 @@ bool generate_evaluate_task::pop_best_input(
     }
 
     if (!collection_phase_completed_flag) {
-        const std::uint32_t leaf_slot = instrumentation_static.leaf_slot_by_node_id[uncovered_leaf_id];
+        const std::uint32_t leaf_slot = g_instrumentation_static.leaf_slot_by_node_id[uncovered_leaf_id];
         std::uint16_t& next_shared_score_index = next_shared_score_index_by_leaf_slot[leaf_slot];
         shared_generate_state.write_score(
             local_process_id,
@@ -163,11 +157,11 @@ void generate_evaluate_task::finalize_collection_phase(
         return;
     }
     assert(
-        leaf_thresholds_by_slot.size() == instrumentation_static.leaf_node_ids.size()
+        leaf_thresholds_by_slot.size() == g_instrumentation_static.leaf_node_ids.size()
     );
 
     const std::vector<std::uint32_t>& current_uncovered_leaf_ids =
-        instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
+        g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
     std::vector<std::uint32_t> current_uncovered_leaf_slots;
     current_uncovered_leaf_slots.reserve(current_uncovered_leaf_ids.size());
     const std::size_t target_score_capacity =
@@ -176,7 +170,7 @@ void generate_evaluate_task::finalize_collection_phase(
     std::vector<double*> output_score_buffers_for_uncovered_leaves;
     output_score_buffers_for_uncovered_leaves.reserve(current_uncovered_leaf_ids.size());
     for (std::uint32_t leaf_id : current_uncovered_leaf_ids) {
-        const std::uint32_t leaf_slot = instrumentation_static.leaf_slot_by_node_id[leaf_id];
+        const std::uint32_t leaf_slot = g_instrumentation_static.leaf_slot_by_node_id[leaf_id];
         current_uncovered_leaf_slots.push_back(leaf_slot);
         const std::uint16_t next_shared_score_index = next_shared_score_index_by_leaf_slot[leaf_slot];
         const std::size_t target_offset =
@@ -196,7 +190,7 @@ void generate_evaluate_task::finalize_collection_phase(
 
     for (std::size_t index = 0; index < current_uncovered_leaf_ids.size(); ++index) {
         std::uint16_t& next_shared_score_index = next_shared_score_index_by_leaf_slot[
-            instrumentation_static.leaf_slot_by_node_id[current_uncovered_leaf_ids[index]]
+            g_instrumentation_static.leaf_slot_by_node_id[current_uncovered_leaf_ids[index]]
         ];
 
         next_shared_score_index = static_cast<std::uint16_t>(
@@ -208,7 +202,7 @@ void generate_evaluate_task::finalize_collection_phase(
         current_uncovered_leaf_ids.empty()
             ? 0
             : next_shared_score_index_by_leaf_slot[
-                  instrumentation_static.leaf_slot_by_node_id[current_uncovered_leaf_ids.front()]
+                  g_instrumentation_static.leaf_slot_by_node_id[current_uncovered_leaf_ids.front()]
               ];
     shared_generate_state.finish_collection_and_sort(
         local_process_id,
@@ -232,10 +226,10 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
     for (const marked_node_score& marked_node_score :
          g_GE_function_execution_state.marked_node_scores) {
         const std::uint32_t node_id = marked_node_score.node_id;
-        for (std::uint32_t leaf_id : instrumentation_runtime.uncovered_leaves_by_node[node_id].leaf_ids) {
+        for (std::uint32_t leaf_id : g_instrumentation_runtime.uncovered_leaves_by_node[node_id].leaf_ids) {
             scored_leaf_ids.push_back(leaf_id);
             scores.push_back(
-                static_cast<double>(instrumentation_static.depth_by_node[leaf_id]) + 1.0 -
+                static_cast<double>(g_instrumentation_static.depth_by_node[leaf_id]) + 1.0 -
                 marked_node_score.score_to_subtract
             );
         }
@@ -245,7 +239,7 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
         double* stored_input_values = initial_input_priority_state.allocate_next_input_buffer();
         std::copy_n(
             input_values,
-            static_cast<std::size_t>(instrumentation_static.parameter_count),
+            static_cast<std::size_t>(g_instrumentation_static.parameter_count),
             stored_input_values
         );
         initial_input_priority_state.push(scored_leaf_ids, scores);
@@ -258,7 +252,8 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
         ).count()
     );
     if (!g_GE_function_execution_state.newly_covered_leaf_ids.empty()) {
-        coverage_updater_instance.update_new_coverage(
+        assert(g_coverage_updater != nullptr);
+        g_coverage_updater->update_new_coverage(
             g_GE_function_execution_state.newly_covered_node_ids,
             g_GE_function_execution_state.newly_covered_leaf_ids
         );

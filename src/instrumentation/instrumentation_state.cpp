@@ -6,10 +6,10 @@
 instrumentation_static_state g_instrumentation_static;
 instrumentation_runtime_state g_instrumentation_runtime;
 
-void uncovered_leaves::erase_leaf(std::uint32_t leaf_id) {
+bool uncovered_leaves::erase_leaf(std::uint32_t leaf_id) {
     const std::uint32_t position = leaf_position_by_node_id[leaf_id];
     if (position == k_invalid_node_id) {
-        return;
+        return false;
     }
 
     const std::uint32_t last_leaf_id = leaf_ids.back();
@@ -17,6 +17,7 @@ void uncovered_leaves::erase_leaf(std::uint32_t leaf_id) {
     leaf_position_by_node_id[last_leaf_id] = position;
     leaf_ids.pop_back();
     leaf_position_by_node_id[leaf_id] = k_invalid_node_id;
+    return true;
 }
 
 void instrumentation_runtime_state::erase_covered_leaves(
@@ -24,7 +25,9 @@ void instrumentation_runtime_state::erase_covered_leaves(
     const instrumentation_static_state& static_state
 ) {
     for (std::uint32_t leaf_id : leaf_ids) {
-        uncovered_leaf_ids.erase_leaf(leaf_id);
+        if (!uncovered_leaf_ids.erase_leaf(leaf_id)) {
+            continue;
+        }
         const std::vector<std::uint32_t>& ancestors = static_state.ancestor_nodes_by_leaf_id[leaf_id];
         for (std::uint32_t node_id : ancestors) {
             uncovered_leaves_by_node[node_id].erase_leaf(leaf_id);

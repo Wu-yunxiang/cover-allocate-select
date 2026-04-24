@@ -31,10 +31,7 @@ class generate_evaluate_task {
 public:
     generate_evaluate_task(
         generate_evaluate_shared_state& shared_generate_state_ref,
-        const instrumentation_static_state& instrumentation_static_ref,
-        instrumentation_runtime_state& instrumentation_runtime_ref,
         input_generator& input_generator_ref,
-        coverage_updater& coverage_updater_ref,
         std::uint64_t& generated_count_ref,
         std::uint32_t process_id
     );
@@ -60,10 +57,7 @@ private:
     std::uint64_t run_input(const double* input_values);
 
     generate_evaluate_shared_state& shared_generate_state;
-    const instrumentation_static_state& instrumentation_static;
-    instrumentation_runtime_state& instrumentation_runtime;
     input_generator& input_generator_instance;
-    coverage_updater& coverage_updater_instance;
     std::uint64_t& generated_count;
 
     initial_input_priorities initial_input_priority_state;

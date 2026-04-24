@@ -11,7 +11,7 @@ struct uncovered_leaves {
     std::vector<std::uint32_t> leaf_ids;
     std::vector<std::uint32_t> leaf_position_by_node_id;
 
-    void erase_leaf(std::uint32_t leaf_id);
+    bool erase_leaf(std::uint32_t leaf_id);
 };
 
 struct instrumentation_static_state {
