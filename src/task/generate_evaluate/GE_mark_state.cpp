@@ -1,4 +1,4 @@
-#include "task/generate_evaluate/GE_function_execution_state.h"
+#include "task/generate_evaluate/GE_mark_state.h"
 
 #include <limits>
 
@@ -7,13 +7,9 @@ constexpr std::uint32_t k_invalid_marked_node_position =
     std::numeric_limits<std::uint32_t>::max();
 }
 
-GE_function_execution_state g_GE_function_execution_state;
+GE_mark_state g_GE_mark_state;
 
-void GE_function_execution_state::initialize(
-    std::uint32_t node_count,
-    std::uint32_t leaf_count
-) {
-    function_execution_state::initialize(node_count, leaf_count);
+void GE_mark_state::initialize(std::uint32_t node_count) {
     marked_node_scores.clear();
     marked_node_scores.reserve(static_cast<std::size_t>(node_count));
     marked_node_position_by_node_id.assign(
@@ -22,8 +18,7 @@ void GE_function_execution_state::initialize(
     );
 }
 
-void GE_function_execution_state::clear() {
-    function_execution_state::clear();
+void GE_mark_state::clear() {
     for (const marked_node_score& marked_node_score : marked_node_scores) {
         marked_node_position_by_node_id[marked_node_score.node_id] =
             k_invalid_marked_node_position;
@@ -31,7 +26,7 @@ void GE_function_execution_state::clear() {
     marked_node_scores.clear();
 }
 
-void GE_function_execution_state::record_marked_node(
+void GE_mark_state::record_marked_node(
     std::uint32_t node_id,
     double score_to_subtract
 ) {
@@ -47,7 +42,7 @@ void GE_function_execution_state::record_marked_node(
     }
 }
 
-void GE_function_execution_state::erase_marked_node(std::uint32_t node_id) {
+void GE_mark_state::erase_marked_node(std::uint32_t node_id) {
     std::uint32_t& erased_position = marked_node_position_by_node_id[node_id];
     if (erased_position == k_invalid_marked_node_position) {
         return;

@@ -1,5 +1,6 @@
 #include "process/base_process.h"
 
+#include "instrumentation/function_execution_state.h"
 #include "task/generate_evaluate/generate_evaluate_constants.h"
 
 #include <algorithm>
@@ -60,6 +61,14 @@ std::unique_ptr<seed_generator> create_registered_seed_generator(std::uint64_t p
     return generator;
 }
 
+local_task_counters create_local_task_counters_after_initializing_coverage_state() {
+    g_function_execution_state.initialize(
+        static_cast<std::uint32_t>(g_instrumentation_static.node_count),
+        static_cast<std::uint32_t>(g_instrumentation_static.leaf_count)
+    );
+    return {};
+}
+
 }  // namespace
 
 base_process::base_process(
@@ -72,7 +81,7 @@ base_process::base_process(
       shared_generate(shared_generate_state_ref),
       process_id(process_id),
       seed_generator_instance(create_registered_seed_generator(process_seed)),
-      local_counters {},
+      local_counters(create_local_task_counters_after_initializing_coverage_state()),
       generator(
           g_seed_generator->next_seed(),
           static_cast<std::size_t>(g_instrumentation_static.parameter_count)

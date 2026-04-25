@@ -15,3 +15,5 @@ struct function_execution_state {
     std::vector<std::uint8_t> newly_covered_node_flags;
     std::vector<std::uint8_t> newly_covered_leaf_flags;
 };
+
+extern function_execution_state g_function_execution_state;

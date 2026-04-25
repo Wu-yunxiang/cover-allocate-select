@@ -1,5 +1,7 @@
 #include "instrumentation/function_execution_state.h"
 
+function_execution_state g_function_execution_state;
+
 void function_execution_state::initialize(
     std::uint32_t node_count,
     std::uint32_t leaf_count

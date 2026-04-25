@@ -1,6 +1,7 @@
 #include "task/generate_evaluate/generate_evaluate_task.h"
 #include "task/generate_evaluate/generate_evaluate_constants.h"
-#include "task/generate_evaluate/GE_function_execution_state.h"
+#include "instrumentation/function_execution_state.h"
+#include "task/generate_evaluate/GE_mark_state.h"
 
 #include <algorithm>
 #include <cassert>
@@ -28,9 +29,8 @@ generate_evaluate_task::generate_evaluate_task(
           0
       ),
       local_process_id(process_id) {
-    g_GE_function_execution_state.initialize(
-        static_cast<std::uint32_t>(g_instrumentation_static.node_count),
-        static_cast<std::uint32_t>(g_instrumentation_static.leaf_count)
+    g_GE_mark_state.initialize(
+        static_cast<std::uint32_t>(g_instrumentation_static.node_count)
     );
 }
 
@@ -219,12 +219,12 @@ void generate_evaluate_task::finalize_collection_phase(
 
 std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
     const auto begin_time = std::chrono::steady_clock::now();
-    g_GE_function_execution_state.clear();
+    g_function_execution_state.clear();
+    g_GE_mark_state.clear();
     __function_under_cover_entry(input_values);
     std::vector<std::uint32_t> scored_leaf_ids;
     std::vector<double> scores;
-    for (const marked_node_score& marked_node_score :
-         g_GE_function_execution_state.marked_node_scores) {
+    for (const marked_node_score& marked_node_score : g_GE_mark_state.marked_node_scores) {
         const std::uint32_t node_id = marked_node_score.node_id;
         for (std::uint32_t leaf_id : g_instrumentation_runtime.uncovered_leaves_by_node[node_id].leaf_ids) {
             scored_leaf_ids.push_back(leaf_id);
@@ -246,16 +246,16 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
     }
 
     const auto end_time = std::chrono::steady_clock::now();
+    const std::uint64_t now_ns = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            end_time.time_since_epoch()
+        ).count()
+    );
     const std::uint64_t elapsed_ns = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             end_time - begin_time
         ).count()
     );
-    if (!g_GE_function_execution_state.newly_covered_leaf_ids.empty()) {
-        g_coverage_updater->update_new_coverage(
-            g_GE_function_execution_state.newly_covered_node_ids,
-            g_GE_function_execution_state.newly_covered_leaf_ids
-        );
-    }
+    g_coverage_updater->update_new_coverage(now_ns);
     return elapsed_ns;
 }
