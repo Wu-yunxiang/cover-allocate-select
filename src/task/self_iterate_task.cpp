@@ -3,17 +3,7 @@
 #include "instrumentation/instrumentation_state.h"
 #include "utils/seed_generator.h"
 
-#include <cassert>
 #include <vector>
-
-namespace {
-
-std::uint64_t next_engine_seed() {
-    assert(g_seed_generator != nullptr);
-    return g_seed_generator->next_seed();
-}
-
-}
 
 self_iterate_task::self_iterate_task(
     input_generator& generator_ref,
@@ -23,7 +13,7 @@ self_iterate_task::self_iterate_task(
     : generator(generator_ref),
       optimizer_instance(optimizer_ref),
       current_uncovered_leaf_ids(g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids),
-      engine(next_engine_seed()),
+      engine(g_seed_generator->next_seed()),
       self_iterate_count(self_iterate_count_ref) {}
 
 self_iterate_run_result self_iterate_task::run(

@@ -1,5 +1,6 @@
 #include "task/guided_iterate/guided_iterate_task.h"
 
+#include "instrumentation/instrumentation_state.h"
 #include "task/generate_evaluate/generate_evaluate_task.h"
 
 #include <vector>
@@ -11,7 +12,11 @@ guided_iterate_task::guided_iterate_task(
 )
     : generate_evaluate_task_instance(generate_evaluate_task_ref),
       optimizer_instance(optimizer_ref),
-      decision_selector_instance(),
+      decision_selector_instance(
+          g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids,
+          g_instrumentation_static.leaf_slot_by_node_id,
+          g_instrumentation_static.leaf_node_ids
+      ),
       guided_iterate_count(guided_iterate_count_ref) {}
 
 void guided_iterate_task::prepare_for_run(

@@ -11,7 +11,11 @@ class generate_evaluate_task;
 
 class decision_selector {
 public:
-    decision_selector();
+    decision_selector(
+        const std::vector<std::uint32_t>& current_uncovered_leaf_ids_ref,
+        const std::vector<std::uint32_t>& leaf_slot_by_node_id_ref,
+        const std::vector<std::uint32_t>& leaf_node_ids_ref
+    );
 
     bool select_target_input(
         generate_evaluate_task& generate_evaluate_task_instance,
@@ -58,6 +62,8 @@ private:
     void swap_heap_positions(std::uint32_t left_position, std::uint32_t right_position);
 
     std::mt19937_64 engine;
+    const std::vector<std::uint32_t>& current_uncovered_leaf_ids;
+    const std::vector<std::uint32_t>& leaf_slot_by_node_id;
 
     std::vector<target_data> target_data_by_slot;
 

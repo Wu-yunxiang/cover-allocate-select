@@ -99,8 +99,7 @@ base_process::base_process(
       ),
       coverage_updater_instance(
           shared_state_ref,
-          round_newly_covered_leaf_ids,
-          generate_evaluate_task_runner
+          round_newly_covered_leaf_ids
       ) {
     g_coverage_updater = &coverage_updater_instance;
 }

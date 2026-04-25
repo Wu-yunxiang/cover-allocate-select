@@ -1,7 +1,6 @@
 #include "process/components/coverage_updater.h"
 
 #include "instrumentation/instrumentation_state.h"
-#include "task/generate_evaluate/generate_evaluate_task.h"
 
 #include <chrono>
 
@@ -19,12 +18,10 @@ std::uint64_t load_now_ns() {
 
 coverage_updater::coverage_updater(
     shared_state& shared_ref,
-    std::vector<std::uint32_t>& round_newly_covered_leaf_ids_ref,
-    generate_evaluate_task& generate_evaluate_task_ref
+    std::vector<std::uint32_t>& round_newly_covered_leaf_ids_ref
 )
     : shared(shared_ref),
-      round_newly_covered_leaf_ids(round_newly_covered_leaf_ids_ref),
-      generate_evaluate_task_instance(generate_evaluate_task_ref) {}
+      round_newly_covered_leaf_ids(round_newly_covered_leaf_ids_ref) {}
 
 void coverage_updater::update_new_coverage(
     const std::vector<std::uint32_t>& newly_covered_all_ids,
@@ -55,7 +52,6 @@ void coverage_updater::update_new_coverage(
         fresh_local_leaf_ids,
         g_instrumentation_static
     );
-    generate_evaluate_task_instance.update_covered_targets(fresh_local_leaf_ids);
     round_newly_covered_leaf_ids.insert(
         round_newly_covered_leaf_ids.end(),
         fresh_local_leaf_ids.begin(),

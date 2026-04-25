@@ -252,7 +252,6 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
         ).count()
     );
     if (!g_GE_function_execution_state.newly_covered_leaf_ids.empty()) {
-        assert(g_coverage_updater != nullptr);
         g_coverage_updater->update_new_coverage(
             g_GE_function_execution_state.newly_covered_node_ids,
             g_GE_function_execution_state.newly_covered_leaf_ids
