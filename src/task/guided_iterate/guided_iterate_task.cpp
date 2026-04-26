@@ -43,7 +43,8 @@ void guided_iterate_task::enter_experiment_mode() {
 
 guided_iterate_run_result guided_iterate_task::run(
     std::uint64_t time_limit_ns,
-    bool& need_larger_base_slice
+    bool& need_larger_base_slice,
+    std::vector<std::uint64_t>& round_best_target_count_by_slot
 ) {
     guided_iterate_run_result run_result {};
     std::vector<double> selected_input_buffer(optimizer_instance.load_parameter_count(), 0.0);
@@ -51,10 +52,12 @@ guided_iterate_run_result guided_iterate_task::run(
 
     while (run_result.elapsed_ns < time_limit_ns) {
         std::uint32_t target_id = 0;
+        std::uint32_t optimal_target_id = 0;
         double current_score = 0.0;
         const bool popped = decision_selector_instance.select_target_input(
             generate_evaluate_task_instance,
             target_id,
+            optimal_target_id,
             selected_input_buffer.data(),
             current_score,
             pure_random_selection
@@ -62,6 +65,12 @@ guided_iterate_run_result guided_iterate_task::run(
         if (!popped) {
             run_result.end_reason = guided_iterate_run_end_reason::no_selectable_target;
             return run_result;
+        }
+
+        if (!pure_random_selection) {
+            const std::uint32_t optimal_target_slot =
+                g_instrumentation_static.leaf_slot_by_node_id[optimal_target_id];
+            round_best_target_count_by_slot[optimal_target_slot] += 1;
         }
 
         const optimization_result optimizer_result = optimizer_instance.run(

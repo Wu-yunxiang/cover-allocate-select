@@ -20,6 +20,7 @@ public:
     bool select_target_input(
         generate_evaluate_task& generate_evaluate_task_instance,
         std::uint32_t& target_id,
+        std::uint32_t& optimal_target_id,
         double* output_input_buffer,
         double& output_score,
         bool pure_random_selection

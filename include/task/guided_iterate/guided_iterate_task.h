@@ -35,7 +35,11 @@ public:
     );
     void commit_history_updates(std::vector<target_history_delta>& out_deltas);
     void enter_experiment_mode();
-    guided_iterate_run_result run(std::uint64_t time_limit_ns, bool& need_larger_base_slice);
+    guided_iterate_run_result run(
+        std::uint64_t time_limit_ns,
+        bool& need_larger_base_slice,
+        std::vector<std::uint64_t>& round_best_target_count_by_slot
+    );
 
 private:
     generate_evaluate_task& generate_evaluate_task_instance;

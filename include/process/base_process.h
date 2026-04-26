@@ -9,7 +9,6 @@
 #include "task/generate_evaluate/generate_evaluate_task.h"
 #include "task/guided_iterate/guided_iterate_task.h"
 #include "task/self_iterate_task.h"
-#include "utils/seed_generator.h"
 
 #include <cstdint>
 #include <memory>
@@ -36,32 +35,45 @@ public:
     virtual void process();
 
 protected:
-    void load_non_experiment_plan_once();
-    void build_non_experiment_schedule();
+    void load_process_allocation_plan();
     void sync_shared_covered_into_runtime();
-    void clear_round_new_coverage();
-    void handle_base_slice_feedback(bool need_larger_base_slice, std::uint64_t observed_base_slice_unit_ns);
-    std::vector<double> build_leaf_thresholds_by_slot(bool force_large_thresholds) const;
+    bool handle_experiment_transition(std::uint64_t now_ns);
+    void rebuild_leaf_thresholds_for_round();
+    generate_run_result run_generate_phase(
+        std::uint64_t time_limit_ns,
+        std::uint64_t base_slice_unit_ns
+    );
+    guided_iterate_run_result run_guided_phase(
+        std::uint64_t time_limit_ns,
+        std::uint64_t base_slice_unit_ns
+    );
+    self_iterate_run_result run_self_iterate_phase(
+        std::uint64_t time_limit_ns,
+        std::uint64_t base_slice_unit_ns
+    );
 
     shared_state& shared;
     generate_evaluate_shared_state& shared_generate;
     std::uint32_t process_id = 0;
-    std::unique_ptr<seed_generator> seed_generator_instance;
     local_task_counters local_counters;
-    input_generator generator;
+    std::unique_ptr<input_generator> generator;
     optimizer optimizer_instance;
-    generate_evaluate_task generate_evaluate_task_runner;
-    guided_iterate_task guided_iterate_task_runner;
-    self_iterate_task self_iterate_task_runner;
-    coverage_updater coverage_updater_instance;
+    std::unique_ptr<generate_evaluate_task> generate_evaluate_task_runner;
+    std::unique_ptr<guided_iterate_task> guided_iterate_task_runner;
+    std::unique_ptr<self_iterate_task> self_iterate_task_runner;
     std::uint64_t last_seen_covered_leaf_count = 0;
     std::vector<std::uint32_t> round_newly_covered_leaf_ids;
-    allocation_plan non_experiment_plan {};
-    std::vector<std::uint8_t> non_experiment_schedule;
+    allocation_plan process_allocation_plan {};
+    std::vector<double> leaf_thresholds_by_slot;
+    std::vector<std::uint64_t> round_best_target_count_by_slot;
+    std::vector<std::uint64_t> last_round_best_target_count_by_slot;
     std::vector<target_history_entry> target_history_snapshot;
     std::vector<target_history_delta> guided_history_deltas_buffer;
-    std::uint64_t last_round_uncovered_leaf_count = 0;
+    std::uint64_t last_round_generate_elapsed_ns = 0;
+    std::uint64_t last_round_guided_elapsed_ns = 0;
     std::uint64_t last_round_generated_input_count = 0;
-    std::uint64_t last_round_random_attempt_count = 0;
+    std::uint64_t last_round_select_call_count = 0;
+    std::uint64_t last_round_uncovered_leaf_count = 0;
+    bool phase_requested_larger_base_slice = false;
     bool force_large_thresholds_next_round = false;
 };

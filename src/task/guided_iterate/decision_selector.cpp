@@ -37,10 +37,18 @@ decision_selector::decision_selector(
 bool decision_selector::select_target_input(
     generate_evaluate_task& generate_evaluate_task_instance,
     std::uint32_t& target_id,
+    std::uint32_t& optimal_target_id,
     double* output_input_buffer,
     double& output_score,
     bool pure_random_selection
 ) {
+    if (!pure_random_selection) {
+        if(priority_heap.empty()){
+            return false;
+        }
+        optimal_target_id = priority_heap.front().data->target_id;
+    }
+
     if (pure_random_selection || (engine() & 1ULL) == 0) {
         if (current_uncovered_leaf_ids.empty()) {
             return false;
@@ -52,11 +60,7 @@ bool decision_selector::select_target_input(
         );
         target_id = current_uncovered_leaf_ids[distribution(engine)];
     } else {
-        if (priority_heap.empty()) {
-            return false;
-        }
-
-        target_id = priority_heap.front().data->target_id;
+        target_id = optimal_target_id;
     }
 
     bool has_next_top1 = false;
