@@ -43,12 +43,14 @@ void guided_iterate_task::enter_experiment_mode() {
 
 guided_iterate_run_result guided_iterate_task::run(
     std::uint64_t time_limit_ns,
-    bool& need_larger_base_slice,
-    std::vector<std::uint64_t>& round_best_target_count_by_slot
+    bool& need_larger_time_slice_unit,
+    std::vector<std::uint64_t>& round_best_target_count_by_slot,
+    const std::vector<std::uint32_t>& round_newly_covered_leaf_ids
 ) {
     guided_iterate_run_result run_result {};
     std::vector<double> selected_input_buffer(optimizer_instance.load_parameter_count(), 0.0);
     const bool pure_random_selection = !experiment_mode_entered;
+    std::size_t handled_newly_covered_leaf_count = round_newly_covered_leaf_ids.size();
 
     while (run_result.elapsed_ns < time_limit_ns) {
         std::uint32_t target_id = 0;
@@ -77,6 +79,13 @@ guided_iterate_run_result guided_iterate_task::run(
             target_id,
             selected_input_buffer.data()
         );
+        if (round_newly_covered_leaf_ids.size() > handled_newly_covered_leaf_count) {
+            decision_selector_instance.remove_newly_covered_targets(
+                round_newly_covered_leaf_ids,
+                handled_newly_covered_leaf_count
+            );
+            handled_newly_covered_leaf_count = round_newly_covered_leaf_ids.size();
+        }
 
         decision_selector_instance.update_after_iteration(
             target_id,
@@ -90,7 +99,7 @@ guided_iterate_run_result guided_iterate_task::run(
         run_result.guided_iterate_count_delta += 1;
         guided_iterate_count += 1;
         if (optimizer_result.elapsed_ns > time_limit_ns) {
-            need_larger_base_slice = true;
+            need_larger_time_slice_unit = true;
         }
     }
 

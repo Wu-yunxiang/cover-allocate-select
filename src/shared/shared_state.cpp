@@ -112,10 +112,6 @@ bool shared_state::try_enable_experiment_mode(std::uint64_t now_ns) {
 
     const std::uint64_t quiet_window_ns =
         base_slice_unit_ns.load(std::memory_order_acquire) * k_round_slice_count * k_quiet_round_count;
-    if (now_ns < last_new_coverage_time_ns) {
-        pthread_rwlock_unlock(&coverage_lock);
-        return false;
-    }
     if (now_ns - last_new_coverage_time_ns <= quiet_window_ns) {
         pthread_rwlock_unlock(&coverage_lock);
         return false;

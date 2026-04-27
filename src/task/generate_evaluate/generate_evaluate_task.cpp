@@ -36,7 +36,7 @@ generate_evaluate_task::generate_evaluate_task(
 
 generate_run_result generate_evaluate_task::run(
     const generate_run_request& request,
-    bool& need_larger_base_slice
+    bool& need_larger_time_slice_unit
 ) {
     generate_run_result run_result {};
     const bool first_run_before_entering = !has_entered_run_flag;
@@ -79,7 +79,7 @@ generate_run_result generate_evaluate_task::run(
         generated_count += 1;
         run_result.generated_input_count_delta += 1;
         if (input_elapsed_ns > request.time_limit_ns) {
-            need_larger_base_slice = true;
+            need_larger_time_slice_unit = true;
         }
 
         if (should_finalize_collection()) {

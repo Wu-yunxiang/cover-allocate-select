@@ -38,7 +38,7 @@ public:
 
     generate_run_result run(
         const generate_run_request& request,
-        bool& need_larger_base_slice
+        bool& need_larger_time_slice_unit
     );
     bool collection_phase_completed() const;
     void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_leaf_ids);

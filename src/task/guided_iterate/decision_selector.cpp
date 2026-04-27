@@ -126,6 +126,20 @@ void decision_selector::update_after_iteration(
     update_heap_for_target_slot(target_slot);
 }
 
+void decision_selector::remove_newly_covered_targets(
+    const std::vector<std::uint32_t>& newly_covered_leaf_ids,
+    std::size_t begin_index
+) {
+    for (std::size_t index = begin_index; index < newly_covered_leaf_ids.size(); ++index) {
+        const std::uint32_t target_id = newly_covered_leaf_ids[index];
+        const std::uint32_t target_slot = leaf_slot_by_node_id[target_id];
+        target_data& data = target_data_by_slot[target_slot];
+        data.initial_input_values = nullptr;
+        data.top1_score = 0.0;
+        remove_target_slot_from_heap(target_slot);
+    }
+}
+
 void decision_selector::refresh_from_history(
     const std::vector<target_history_entry>& current_uncovered_histories
 ) {

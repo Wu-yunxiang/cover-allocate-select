@@ -31,6 +31,10 @@ public:
         double progress_ratio,
         bool count_failure
     );
+    void remove_newly_covered_targets(
+        const std::vector<std::uint32_t>& newly_covered_leaf_ids,
+        std::size_t begin_index
+    );
     void refresh_from_history(const std::vector<target_history_entry>& current_uncovered_histories);
     void rebuild_heap(const std::vector<std::uint32_t>& newly_covered_leaf_ids);
     void commit_history_updates(std::vector<target_history_delta>& out_deltas);

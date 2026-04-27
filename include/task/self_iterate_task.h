@@ -20,7 +20,7 @@ public:
         std::uint64_t& self_iterate_count_ref
     );
 
-    self_iterate_run_result run(std::uint64_t time_limit_ns, bool& need_larger_base_slice);
+    self_iterate_run_result run(std::uint64_t time_limit_ns, bool& need_larger_time_slice_unit);
 
 private:
     input_generator& generator;

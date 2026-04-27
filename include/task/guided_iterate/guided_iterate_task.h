@@ -37,8 +37,9 @@ public:
     void enter_experiment_mode();
     guided_iterate_run_result run(
         std::uint64_t time_limit_ns,
-        bool& need_larger_base_slice,
-        std::vector<std::uint64_t>& round_best_target_count_by_slot
+        bool& need_larger_time_slice_unit,
+        std::vector<std::uint64_t>& round_best_target_count_by_slot,
+        const std::vector<std::uint32_t>& round_newly_covered_leaf_ids
     );
 
 private:
