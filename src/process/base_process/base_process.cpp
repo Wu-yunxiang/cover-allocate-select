@@ -4,9 +4,11 @@
 #include "utils/seed_generator.h"
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 
 base_process::base_process(
     shared_state& shared_state_ref,
@@ -93,6 +95,11 @@ run_round_result base_process::run_round(const run_round_request& request) {
 
     need_larger_time_slice_unit = false;
     run_generate_phase(generate_time_limit_ns, guided_time_limit_ns);
+    for (std::uint32_t leaf_id : g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids) {
+        leaf_threshold_state.best_target_count_by_slot[
+            g_instrumentation_static.leaf_slot_by_node_id[leaf_id]
+        ] = 0;
+    }
     run_guided_phase(guided_time_limit_ns, request.mode, request.selector_snapshot);
     run_self_iterate_phase(self_iterate_time_limit_ns);
     if (need_larger_time_slice_unit) {
@@ -112,16 +119,22 @@ run_round_result base_process::run_round(const run_round_request& request) {
 }
 
 void base_process::update_leaf_thresholds_for_round() {
-    if (!generate_evaluate_task_runner->collection_phase_completed()) {
-        return;
-    }
-
     if (force_large_thresholds_next_round) {
         leaf_threshold_state.fill_large_thresholds();
         force_large_thresholds_next_round = false;
         return;
     }
 
+    if (!generate_evaluate_task_runner->collection_phase_completed() &&
+        !g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty() &&
+        (leaf_threshold_state.generate_elapsed_ns == 0 ||
+         leaf_threshold_state.guided_elapsed_ns == 0 ||
+         leaf_threshold_state.generated_input_count == 0 ||
+         leaf_threshold_state.generate_slice_ratio == 0 ||
+         leaf_threshold_state.guided_slice_ratio == 0)) {
+        std::fprintf(stderr, "invalid threshold stats before finalize\n");
+        assert(false && "invalid threshold stats before finalize");
+    }
     leaf_threshold_state.update_current_uncovered_leaf_thresholds();
 }
 
@@ -130,23 +143,21 @@ void base_process::run_generate_phase(
     std::uint64_t& guided_time_limit_ns
 ) {
     generate_evaluate_task_runner->update_covered_targets(round_newly_covered_leaf_ids);
-    update_leaf_thresholds_for_round();
-    for (std::uint32_t leaf_id : g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids) {
-        leaf_threshold_state.best_target_count_by_slot[
-            g_instrumentation_static.leaf_slot_by_node_id[leaf_id]
-        ] = 0;
+    if (generate_evaluate_task_runner->collection_phase_completed()) {
+        update_leaf_thresholds_for_round();
     }
 
     const generate_run_result run_result = generate_evaluate_task_runner->run(
         generate_run_request {
             time_limit_ns,
-            leaf_threshold_state.load_leaf_thresholds_by_slot()
+            leaf_threshold_state.load_leaf_thresholds_by_slot(),
+            [this]() { update_leaf_thresholds_for_round(); }
         },
         need_larger_time_slice_unit
     );
     leaf_threshold_state.generate_elapsed_ns = run_result.elapsed_ns;
     leaf_threshold_state.generated_input_count = run_result.generated_input_count_delta;
-    if (run_result.end_reason == generate_run_end_reason::first_run_collection_finished) {
+    if (run_result.collection_finished_this_round) {
         guided_time_limit_ns = std::max<std::uint64_t>(
             1,
             run_result.elapsed_ns *
@@ -212,6 +223,20 @@ void base_process::process() {
     while (!shared.load_shutdown() &&
            !g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty()) {
         if (shared.load_experiment_mode_enabled()) {
+            if (!generate_evaluate_task_runner->collection_phase_completed()) {
+                if (leaf_threshold_state.generate_elapsed_ns == 0 ||
+                    leaf_threshold_state.guided_elapsed_ns == 0 ||
+                    leaf_threshold_state.generated_input_count == 0 ||
+                    leaf_threshold_state.generate_slice_ratio == 0 ||
+                    leaf_threshold_state.guided_slice_ratio == 0) {
+                    std::fprintf(stderr, "invalid threshold stats before finalize\n");
+                    assert(false && "invalid threshold stats before finalize");
+                }
+                update_leaf_thresholds_for_round();
+                generate_evaluate_task_runner->finalize_collection_phase(
+                    leaf_threshold_state.load_leaf_thresholds_by_slot()
+                );
+            }
             guided_iterate_task_runner->enter_experiment_mode();
             return;
         }
@@ -222,6 +247,20 @@ void base_process::process() {
             ).count()
         );
         if (shared.try_enable_experiment_mode(now_ns)) {
+            if (!generate_evaluate_task_runner->collection_phase_completed()) {
+                if (leaf_threshold_state.generate_elapsed_ns == 0 ||
+                    leaf_threshold_state.guided_elapsed_ns == 0 ||
+                    leaf_threshold_state.generated_input_count == 0 ||
+                    leaf_threshold_state.generate_slice_ratio == 0 ||
+                    leaf_threshold_state.guided_slice_ratio == 0) {
+                    std::fprintf(stderr, "invalid threshold stats before finalize\n");
+                    assert(false && "invalid threshold stats before finalize");
+                }
+                update_leaf_thresholds_for_round();
+                generate_evaluate_task_runner->finalize_collection_phase(
+                    leaf_threshold_state.load_leaf_thresholds_by_slot()
+                );
+            }
             guided_iterate_task_runner->enter_experiment_mode();
             return;
         }

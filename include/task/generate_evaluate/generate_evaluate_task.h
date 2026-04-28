@@ -8,21 +8,17 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
-
-enum class generate_run_end_reason {
-    budget_exhausted,
-    collection_transition_processed,
-    first_run_collection_finished,
-};
 
 struct generate_run_request {
     std::uint64_t time_limit_ns;
     const std::vector<double>& leaf_thresholds_by_slot;
+    std::function<void()> refresh_leaf_thresholds_before_finalize;
 };
 
 struct generate_run_result {
-    generate_run_end_reason end_reason = generate_run_end_reason::budget_exhausted;
+    bool collection_finished_this_round = false;
     std::uint64_t elapsed_ns = 0;
     std::uint64_t generated_input_count_delta = 0;
 };
@@ -41,6 +37,7 @@ public:
         bool& need_larger_time_slice_unit
     );
     bool collection_phase_completed() const;
+    void finalize_collection_phase(const std::vector<double>& leaf_thresholds_by_slot);
     void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_leaf_ids);
     void consume_pending_top1_changes(std::vector<head_changed_target>& out_changes);
     bool pop_best_input(
@@ -53,7 +50,6 @@ public:
     );
 
 private:
-    void finalize_collection_phase(const std::vector<double>& leaf_thresholds_by_slot);
     std::uint64_t run_input(const double* input_values);
 
     generate_evaluate_shared_state& shared_generate_state;
@@ -64,6 +60,5 @@ private:
     std::vector<std::uint16_t> next_shared_score_index_by_leaf_slot;
 
     bool collection_phase_completed_flag = false;
-    bool has_entered_run_flag = false;
     std::uint32_t local_process_id = 0;
 };

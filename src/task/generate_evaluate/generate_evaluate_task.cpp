@@ -39,8 +39,6 @@ generate_run_result generate_evaluate_task::run(
     bool& need_larger_time_slice_unit
 ) {
     generate_run_result run_result {};
-    const bool first_run_before_entering = !has_entered_run_flag;
-    has_entered_run_flag = true;
     const auto should_finalize_collection = [&]() {
         if (collection_phase_completed_flag) {
             return false;
@@ -54,13 +52,6 @@ generate_run_result generate_evaluate_task::run(
                shared_generate_state.collection_stop_requested.load(std::memory_order_acquire);
     };
 
-    if (should_finalize_collection()) {
-        finalize_collection_phase(request.leaf_thresholds_by_slot);
-        run_result.end_reason = first_run_before_entering
-                                    ? generate_run_end_reason::first_run_collection_finished
-                                    : generate_run_end_reason::collection_transition_processed;
-        return run_result;
-    }
     if (collection_phase_completed_flag) {
         initial_input_priority_state.update_uncovered_target_thresholds(
             request.leaf_thresholds_by_slot
@@ -83,10 +74,10 @@ generate_run_result generate_evaluate_task::run(
         }
 
         if (should_finalize_collection()) {
+            assert(static_cast<bool>(request.refresh_leaf_thresholds_before_finalize));
+            request.refresh_leaf_thresholds_before_finalize();
             finalize_collection_phase(request.leaf_thresholds_by_slot);
-            run_result.end_reason = first_run_before_entering
-                                        ? generate_run_end_reason::first_run_collection_finished
-                                        : generate_run_end_reason::collection_transition_processed;
+            run_result.collection_finished_this_round = true;
             return run_result;
         }
     }
