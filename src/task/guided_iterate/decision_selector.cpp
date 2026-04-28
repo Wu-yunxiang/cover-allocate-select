@@ -126,6 +126,58 @@ void decision_selector::update_after_iteration(
     update_heap_for_target_slot(target_slot);
 }
 
+void decision_selector::export_selector_snapshot(
+    std::vector<selector_snapshot_entry>& out_snapshot
+) const {
+    assert(out_snapshot.size() == target_data_by_slot.size());
+
+    for (const std::uint32_t target_id : current_uncovered_leaf_ids) {
+        const std::uint32_t target_slot = leaf_slot_by_node_id[target_id];
+        const target_data& data = target_data_by_slot[target_slot];
+        out_snapshot[target_slot] = selector_snapshot_entry {
+            data.target_id,
+            data.progress_ratio_sum_base,
+            data.sample_count_base,
+            data.failure_count_base
+        };
+    }
+}
+
+void decision_selector::restore_selector_snapshot(
+    const std::vector<selector_snapshot_entry>& selector_snapshot
+) {
+    assert(selector_snapshot.size() == target_data_by_slot.size());
+
+    for (const std::uint32_t target_id : current_uncovered_leaf_ids) {
+        const std::uint32_t target_slot = leaf_slot_by_node_id[target_id];
+        const selector_snapshot_entry& snapshot_entry = selector_snapshot[target_slot];
+        target_data& data = target_data_by_slot[target_slot];
+        data.progress_ratio_sum_base = snapshot_entry.progress_ratio_sum_base;
+        data.sample_count_base = snapshot_entry.sample_count_base;
+        data.failure_count_base = snapshot_entry.failure_count_base;
+        data.pending_progress_ratio_sum_delta = 0.0;
+        data.pending_sample_count_delta = 0;
+        data.pending_failure_count_delta = 0;
+    }
+}
+
+double decision_selector::compute_comparison_value(
+    const std::vector<selector_snapshot_entry>& selector_snapshot
+) {
+    assert(selector_snapshot.size() == target_data_by_slot.size());
+
+    double comparison_value = -1.0;
+    for (std::size_t index = 0; index < current_uncovered_leaf_ids.size(); ++index) {
+        const std::uint32_t target_slot = leaf_slot_by_node_id[current_uncovered_leaf_ids[index]];
+        target_data& data = target_data_by_slot[target_slot];
+        const double failure_count_base = data.failure_count_base;
+        data.failure_count_base = selector_snapshot[target_slot].failure_count_base;
+        comparison_value = std::max(comparison_value, compute_priority_value(data));
+        data.failure_count_base = failure_count_base;
+    }
+    return comparison_value;
+}
+
 void decision_selector::remove_newly_covered_targets(
     const std::vector<std::uint32_t>& newly_covered_leaf_ids,
     std::size_t begin_index

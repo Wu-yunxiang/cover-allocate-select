@@ -61,7 +61,7 @@ base_process::base_process(
     g_coverage_updater = new coverage_updater(shared, round_newly_covered_leaf_ids);
 }
 
-void base_process::load_round_newly_covered_leaf_ids() {
+void base_process::sync_round_covered_targets() {
     round_newly_covered_leaf_ids.clear();
     shared.load_newly_covered_leaf_ids_since(
         last_seen_covered_leaf_count,
@@ -74,25 +74,41 @@ void base_process::load_round_newly_covered_leaf_ids() {
     last_seen_covered_leaf_count += static_cast<std::uint64_t>(round_newly_covered_leaf_ids.size());
 }
 
-void base_process::run_round() {
-    leaf_threshold_state.generate_slice_ratio = process_allocation_plan.slices[0];
-    leaf_threshold_state.guided_slice_ratio = process_allocation_plan.slices[1];
+run_round_result base_process::run_round(const run_round_request& request) {
+    if (request.mode != run_round_mode::comparison_second) {
+        sync_round_covered_targets();
+    }
+    const std::size_t covered_target_count_before_round = round_newly_covered_leaf_ids.size();
+
+    leaf_threshold_state.generate_slice_ratio = request.plan.slices[0];
+    leaf_threshold_state.guided_slice_ratio = request.plan.slices[1];
 
     base_slice_unit_ns = shared.load_base_slice_unit_ns();
     const std::uint64_t generate_time_limit_ns =
-        base_slice_unit_ns * static_cast<std::uint64_t>(process_allocation_plan.slices[0]);
+        base_slice_unit_ns * static_cast<std::uint64_t>(request.plan.slices[0]);
     std::uint64_t guided_time_limit_ns =
-        base_slice_unit_ns * static_cast<std::uint64_t>(process_allocation_plan.slices[1]);
+        base_slice_unit_ns * static_cast<std::uint64_t>(request.plan.slices[1]);
     const std::uint64_t self_iterate_time_limit_ns =
-        base_slice_unit_ns * static_cast<std::uint64_t>(process_allocation_plan.slices[2]);
+        base_slice_unit_ns * static_cast<std::uint64_t>(request.plan.slices[2]);
 
     need_larger_time_slice_unit = false;
     run_generate_phase(generate_time_limit_ns, guided_time_limit_ns);
-    run_guided_phase(guided_time_limit_ns);
+    run_guided_phase(guided_time_limit_ns, request.mode, request.selector_snapshot);
     run_self_iterate_phase(self_iterate_time_limit_ns);
     if (need_larger_time_slice_unit) {
         shared.try_double_base_slice_unit_ns(base_slice_unit_ns);
     }
+
+    if (request.mode == run_round_mode::normal) {
+        return run_round_result {};
+    }
+
+    return run_round_result {
+        !need_larger_time_slice_unit &&
+            !force_large_thresholds_next_round &&
+            round_newly_covered_leaf_ids.size() == covered_target_count_before_round,
+        guided_iterate_task_runner->compute_comparison_value(request.selector_snapshot)
+    };
 }
 
 void base_process::update_leaf_thresholds_for_round() {
@@ -140,13 +156,26 @@ void base_process::run_generate_phase(
     }
 }
 
-void base_process::run_guided_phase(std::uint64_t time_limit_ns) {
-    const std::vector<std::uint32_t>& current_uncovered_leaf_ids =
-        g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
-    shared.load_target_history(current_uncovered_leaf_ids, current_uncovered_target_history);
+void base_process::run_guided_phase(
+    std::uint64_t time_limit_ns,
+    run_round_mode mode,
+    const std::vector<selector_snapshot_entry>& selector_snapshot
+) {
+    const bool load_history_before_run = mode != run_round_mode::comparison_second;
+    const bool refresh_history_base_before_run = mode != run_round_mode::comparison_second;
+    const bool commit_history_after_run = mode == run_round_mode::normal;
+
+    if (load_history_before_run) {
+        const std::vector<std::uint32_t>& current_uncovered_leaf_ids =
+            g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
+        shared.load_target_history(current_uncovered_leaf_ids, current_uncovered_target_history);
+    }
+
     guided_iterate_task_runner->prepare_for_run(
         round_newly_covered_leaf_ids,
-        current_uncovered_target_history
+        current_uncovered_target_history,
+        selector_snapshot,
+        refresh_history_base_before_run
     );
 
     const guided_iterate_run_result run_result = guided_iterate_task_runner->run(
@@ -155,12 +184,14 @@ void base_process::run_guided_phase(std::uint64_t time_limit_ns) {
         leaf_threshold_state.best_target_count_by_slot,
         round_newly_covered_leaf_ids
     );
-    guided_iterate_task_runner->commit_history_updates(target_history_deltas);
-    shared.update_target_history_batch(target_history_deltas);
+    if (commit_history_after_run) {
+        guided_iterate_task_runner->commit_history_updates(target_history_deltas);
+        shared.update_target_history_batch(target_history_deltas);
+    }
 
     leaf_threshold_state.guided_elapsed_ns = run_result.elapsed_ns;
     leaf_threshold_state.select_call_count = run_result.guided_iterate_count_delta;
-    if (run_result.end_reason == guided_iterate_run_end_reason::no_selectable_target) {
+    if (run_result.no_selectable_target) {
         force_large_thresholds_next_round = true;
     }
 }
@@ -174,11 +205,12 @@ void base_process::run_self_iterate_phase(std::uint64_t time_limit_ns) {
 
 void base_process::process() {
     shared.refresh_plan_if_changed(local_plan_version, process_allocation_plan);
+    const std::vector<selector_snapshot_entry> empty_selector_snapshot(
+        static_cast<std::size_t>(g_instrumentation_static.leaf_count)
+    );
 
     while (!shared.load_shutdown() &&
            !g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty()) {
-        load_round_newly_covered_leaf_ids();
-
         if (shared.load_experiment_mode_enabled()) {
             guided_iterate_task_runner->enter_experiment_mode();
             return;
@@ -194,6 +226,12 @@ void base_process::process() {
             return;
         }
 
-        run_round();
+        run_round(
+            run_round_request {
+                run_round_mode::normal,
+                process_allocation_plan,
+                empty_selector_snapshot
+            }
+        );
     }
 }

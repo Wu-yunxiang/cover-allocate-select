@@ -10,13 +10,8 @@
 
 class generate_evaluate_task;
 
-enum class guided_iterate_run_end_reason {
-    budget_exhausted,
-    no_selectable_target,
-};
-
 struct guided_iterate_run_result {
-    guided_iterate_run_end_reason end_reason = guided_iterate_run_end_reason::budget_exhausted;
+    bool no_selectable_target = false;
     std::uint64_t elapsed_ns = 0;
     std::uint64_t guided_iterate_count_delta = 0;
 };
@@ -31,9 +26,15 @@ public:
 
     void prepare_for_run(
         const std::vector<std::uint32_t>& newly_covered_leaf_ids,
-        const std::vector<target_history_entry>& current_uncovered_histories
+        const std::vector<target_history_entry>& current_uncovered_histories,
+        const std::vector<selector_snapshot_entry>& selector_snapshot,
+        bool refresh_history_base_before_run
     );
     void commit_history_updates(std::vector<target_history_delta>& out_deltas);
+    void export_selector_snapshot(std::vector<selector_snapshot_entry>& out_snapshot) const;
+    double compute_comparison_value(
+        const std::vector<selector_snapshot_entry>& selector_snapshot
+    );
     void enter_experiment_mode();
     guided_iterate_run_result run(
         std::uint64_t time_limit_ns,

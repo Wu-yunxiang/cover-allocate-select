@@ -9,6 +9,13 @@
 
 class generate_evaluate_task;
 
+struct selector_snapshot_entry {
+    std::uint32_t target_id = 0;
+    double progress_ratio_sum_base = 0.0;
+    std::uint64_t sample_count_base = 0;
+    std::uint64_t failure_count_base = 0;
+};
+
 class decision_selector {
 public:
     decision_selector(
@@ -30,6 +37,11 @@ public:
         std::uint32_t target_id,
         double progress_ratio,
         bool count_failure
+    );
+    void export_selector_snapshot(std::vector<selector_snapshot_entry>& out_snapshot) const;
+    void restore_selector_snapshot(const std::vector<selector_snapshot_entry>& selector_snapshot);
+    double compute_comparison_value(
+        const std::vector<selector_snapshot_entry>& selector_snapshot
     );
     void remove_newly_covered_targets(
         const std::vector<std::uint32_t>& newly_covered_leaf_ids,

@@ -24,6 +24,23 @@ struct local_task_counters {
     std::uint64_t self_iterate_count = 0;
 };
 
+enum class run_round_mode {
+    normal,
+    comparison_first,
+    comparison_second,
+};
+
+struct run_round_request {
+    run_round_mode mode = run_round_mode::normal;
+    const allocation_plan& plan;
+    const std::vector<selector_snapshot_entry>& selector_snapshot;
+};
+
+struct run_round_result {
+    bool comparable = false;
+    double comparison_value = 0.0;
+};
+
 class base_process {
 public:
     explicit base_process(
@@ -37,14 +54,18 @@ public:
     virtual void process();
 
 protected:
-    void load_round_newly_covered_leaf_ids();
-    void run_round();
+    void sync_round_covered_targets();
+    run_round_result run_round(const run_round_request& request);
     void update_leaf_thresholds_for_round();
     void run_generate_phase(
         std::uint64_t time_limit_ns,
         std::uint64_t& guided_time_limit_ns
     );
-    void run_guided_phase(std::uint64_t time_limit_ns);
+    void run_guided_phase(
+        std::uint64_t time_limit_ns,
+        run_round_mode mode,
+        const std::vector<selector_snapshot_entry>& selector_snapshot
+    );
     void run_self_iterate_phase(std::uint64_t time_limit_ns);
 
     // Shared state

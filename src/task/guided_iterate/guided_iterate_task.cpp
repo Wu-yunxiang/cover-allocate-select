@@ -21,7 +21,9 @@ guided_iterate_task::guided_iterate_task(
 
 void guided_iterate_task::prepare_for_run(
     const std::vector<std::uint32_t>& newly_covered_leaf_ids,
-    const std::vector<target_history_entry>& current_uncovered_histories
+    const std::vector<target_history_entry>& current_uncovered_histories,
+    const std::vector<selector_snapshot_entry>& selector_snapshot,
+    bool refresh_history_base_before_run
 ) {
     std::vector<head_changed_target> head_changed_targets;
     generate_evaluate_task_instance.consume_pending_top1_changes(head_changed_targets);
@@ -29,12 +31,29 @@ void guided_iterate_task::prepare_for_run(
         decision_selector_instance.apply_top1_changes(head_changed_targets);
     }
 
-    decision_selector_instance.refresh_from_history(current_uncovered_histories);
+    if (refresh_history_base_before_run) {
+        decision_selector_instance.refresh_from_history(current_uncovered_histories);
+    } else {
+        decision_selector_instance.restore_selector_snapshot(selector_snapshot);
+    }
+
     decision_selector_instance.rebuild_heap(newly_covered_leaf_ids);
 }
 
 void guided_iterate_task::commit_history_updates(std::vector<target_history_delta>& out_deltas) {
     decision_selector_instance.commit_history_updates(out_deltas);
+}
+
+void guided_iterate_task::export_selector_snapshot(
+    std::vector<selector_snapshot_entry>& out_snapshot
+) const {
+    decision_selector_instance.export_selector_snapshot(out_snapshot);
+}
+
+double guided_iterate_task::compute_comparison_value(
+    const std::vector<selector_snapshot_entry>& selector_snapshot
+) {
+    return decision_selector_instance.compute_comparison_value(selector_snapshot);
 }
 
 void guided_iterate_task::enter_experiment_mode() {
@@ -65,7 +84,7 @@ guided_iterate_run_result guided_iterate_task::run(
             pure_random_selection
         );
         if (!popped) {
-            run_result.end_reason = guided_iterate_run_end_reason::no_selectable_target;
+            run_result.no_selectable_target = true;
             return run_result;
         }
 
