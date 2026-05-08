@@ -50,8 +50,10 @@ public:
         std::uint32_t process_id
     );
     virtual ~base_process() = default;
-
-    virtual void process();
+    virtual bool process(
+        std::uint64_t process_deadline_ns,
+        std::uint64_t target_covered_node_count
+    );
 
 protected:
     run_round_result run_round(const run_round_request& request);

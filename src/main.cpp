@@ -1,11 +1,14 @@
 #include "instrumentation/instrumentation_state.h"
 #include "process/allocation_experiment_process.h"
 #include "process/worker_process.h"
+#include "shared/config.h"
 #include "shared/generate_evaluate_shared_state.h"
 #include "shared/shared_state.h"
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -101,6 +104,17 @@ int main(int argc, char** argv) {
             static_cast<std::uint32_t>(g_instrumentation_static.leaf_count)
         );
 
+    const std::uint64_t process_start_ns = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()
+        ).count()
+    );
+    const std::uint64_t process_deadline_ns = process_start_ns + g_project_time_limit_ns;
+    const double clamped_coverage_ratio = std::clamp(g_target_coverage_ratio, 0.0, 1.0);
+    const std::uint64_t target_covered_node_count = static_cast<std::uint64_t>(std::ceil(
+        clamped_coverage_ratio * static_cast<double>(g_instrumentation_static.node_count)
+    ));
+
     const std::uint32_t total_process_count = shared_generate->total_process_count;
     const std::uint32_t worker_count = total_process_count - 1;
     std::vector<pid_t> child_pids;
@@ -121,7 +135,7 @@ int main(int argc, char** argv) {
             const std::uint64_t process_seed = base_seed + process_id;
             try {
                 worker_process process(*shared, *shared_generate, process_seed, process_id);
-                process.process();
+                process.process(process_deadline_ns, target_covered_node_count);
                 _exit(0);
             } catch (const std::exception& exception) {
                 std::fprintf(stderr, "worker process %u failed: %s\n", process_id, exception.what());
@@ -137,7 +151,7 @@ int main(int argc, char** argv) {
     int exit_code = 0;
     try {
         allocation_experiment_process process(*shared, *shared_generate, base_seed, 0);
-        process.process();
+        process.process(process_deadline_ns, target_covered_node_count);
     } catch (const std::exception& exception) {
         std::fprintf(stderr, "allocation_experiment_process failed: %s\n", exception.what());
         exit_code = 1;

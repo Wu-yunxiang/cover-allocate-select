@@ -221,15 +221,25 @@ void base_process::run_self_iterate_phase(std::uint64_t time_limit_ns) {
     );
 }
 
-void base_process::process() {
+bool base_process::process(
+    std::uint64_t process_deadline_ns,
+    std::uint64_t target_covered_node_count
+) {
     shared.refresh_plan_if_changed(local_plan_version, process_allocation_plan);
     const std::vector<selector_snapshot_entry> empty_selector_snapshot(
         static_cast<std::size_t>(g_instrumentation_static.leaf_count)
     );
     bool experiment_requested = false;
+    std::uint64_t now_ns = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()
+        ).count()
+    );
 
     while (!shared.load_shutdown() &&
-           !g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty()) {
+           !g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty() &&
+           shared.load_covered_all_count() < target_covered_node_count &&
+           now_ns < process_deadline_ns) {
         complete_pending_collection_rebuild_if_needed();
         run_round(
             run_round_request {
@@ -239,13 +249,13 @@ void base_process::process() {
             }
         );
 
+        now_ns = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()
+            ).count()
+        );
         experiment_requested = shared.load_experiment_mode_enabled();
         if (!experiment_requested) {
-            const std::uint64_t now_ns = static_cast<std::uint64_t>(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    std::chrono::steady_clock::now().time_since_epoch()
-                ).count()
-            );
             experiment_requested = shared.try_enable_experiment_mode(now_ns);
         }
         if (experiment_requested) {
@@ -254,13 +264,16 @@ void base_process::process() {
     }
 
     if (experiment_requested) {
-        if(generate_evaluate_task_runner->load_collection_phase_state() ==
+        if (generate_evaluate_task_runner->load_collection_phase_state() ==
             collection_phase_state::collecting_shared_scores) {
             generate_evaluate_task_runner->finish_shared_collection();
             pending_collection_rebuild_flag = true;
         }
         complete_pending_collection_rebuild_if_needed();
-        
+
         guided_iterate_task_runner->enter_experiment_mode();
+        return true;
     }
+
+    return false;
 }

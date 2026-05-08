@@ -19,5 +19,8 @@ public:
               process_id
           ) {}
 
-    void process() override;
+    bool process(
+        std::uint64_t process_deadline_ns,
+        std::uint64_t target_covered_node_count
+    ) override;
 };
