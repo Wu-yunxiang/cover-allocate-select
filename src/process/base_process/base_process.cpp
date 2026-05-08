@@ -118,23 +118,29 @@ run_round_result base_process::run_round(const run_round_request& request) {
     };
 }
 
+void base_process::complete_pending_collection_rebuild_if_needed() {
+    if (!pending_collection_rebuild_flag) {
+        return;
+    }
+
+    update_leaf_thresholds_for_round();
+    generate_evaluate_task_runner->rebuild_collection_by_thresholds(
+        leaf_threshold_state.load_leaf_thresholds_by_slot()
+    );
+    pending_collection_rebuild_flag = false;
+}
+
 void base_process::update_leaf_thresholds_for_round() {
     if (force_large_thresholds_next_round) {
+        std::fprintf(
+            stderr,
+            "[guided_iterate_task] had no selectable target, filling large thresholds\n"
+        );
         leaf_threshold_state.fill_large_thresholds();
         force_large_thresholds_next_round = false;
         return;
     }
 
-    if (!generate_evaluate_task_runner->collection_phase_completed() &&
-        !g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty() &&
-        (leaf_threshold_state.generate_elapsed_ns == 0 ||
-         leaf_threshold_state.guided_elapsed_ns == 0 ||
-         leaf_threshold_state.generated_input_count == 0 ||
-         leaf_threshold_state.generate_slice_ratio == 0 ||
-         leaf_threshold_state.guided_slice_ratio == 0)) {
-        std::fprintf(stderr, "invalid threshold stats before finalize\n");
-        assert(false && "invalid threshold stats before finalize");
-    }
     leaf_threshold_state.update_current_uncovered_leaf_thresholds();
 }
 
@@ -143,16 +149,13 @@ void base_process::run_generate_phase(
     std::uint64_t& guided_time_limit_ns
 ) {
     generate_evaluate_task_runner->update_covered_targets(round_newly_covered_leaf_ids);
-    if (generate_evaluate_task_runner->collection_phase_completed()) {
+    if (generate_evaluate_task_runner->load_collection_phase_state() ==
+        collection_phase_state::collection_ready) {
         update_leaf_thresholds_for_round();
     }
 
     const generate_run_result run_result = generate_evaluate_task_runner->run(
-        generate_run_request {
-            time_limit_ns,
-            leaf_threshold_state.load_leaf_thresholds_by_slot(),
-            [this]() { update_leaf_thresholds_for_round(); }
-        },
+        time_limit_ns,
         need_larger_time_slice_unit
     );
     leaf_threshold_state.generate_elapsed_ns = run_result.elapsed_ns;
@@ -164,6 +167,10 @@ void base_process::run_generate_phase(
                 static_cast<std::uint64_t>(leaf_threshold_state.guided_slice_ratio) /
                 static_cast<std::uint64_t>(leaf_threshold_state.generate_slice_ratio)
         );
+    }
+    if (generate_evaluate_task_runner->load_collection_phase_state() ==
+        collection_phase_state::shared_collection_finished_pending_rebuild) {
+        pending_collection_rebuild_flag = true;
     }
 }
 
@@ -219,52 +226,11 @@ void base_process::process() {
     const std::vector<selector_snapshot_entry> empty_selector_snapshot(
         static_cast<std::size_t>(g_instrumentation_static.leaf_count)
     );
+    bool experiment_requested = false;
 
     while (!shared.load_shutdown() &&
            !g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty()) {
-        if (shared.load_experiment_mode_enabled()) {
-            if (!generate_evaluate_task_runner->collection_phase_completed()) {
-                if (leaf_threshold_state.generate_elapsed_ns == 0 ||
-                    leaf_threshold_state.guided_elapsed_ns == 0 ||
-                    leaf_threshold_state.generated_input_count == 0 ||
-                    leaf_threshold_state.generate_slice_ratio == 0 ||
-                    leaf_threshold_state.guided_slice_ratio == 0) {
-                    std::fprintf(stderr, "invalid threshold stats before finalize\n");
-                    assert(false && "invalid threshold stats before finalize");
-                }
-                update_leaf_thresholds_for_round();
-                generate_evaluate_task_runner->finalize_collection_phase(
-                    leaf_threshold_state.load_leaf_thresholds_by_slot()
-                );
-            }
-            guided_iterate_task_runner->enter_experiment_mode();
-            return;
-        }
-
-        const std::uint64_t now_ns = static_cast<std::uint64_t>(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(
-                std::chrono::steady_clock::now().time_since_epoch()
-            ).count()
-        );
-        if (shared.try_enable_experiment_mode(now_ns)) {
-            if (!generate_evaluate_task_runner->collection_phase_completed()) {
-                if (leaf_threshold_state.generate_elapsed_ns == 0 ||
-                    leaf_threshold_state.guided_elapsed_ns == 0 ||
-                    leaf_threshold_state.generated_input_count == 0 ||
-                    leaf_threshold_state.generate_slice_ratio == 0 ||
-                    leaf_threshold_state.guided_slice_ratio == 0) {
-                    std::fprintf(stderr, "invalid threshold stats before finalize\n");
-                    assert(false && "invalid threshold stats before finalize");
-                }
-                update_leaf_thresholds_for_round();
-                generate_evaluate_task_runner->finalize_collection_phase(
-                    leaf_threshold_state.load_leaf_thresholds_by_slot()
-                );
-            }
-            guided_iterate_task_runner->enter_experiment_mode();
-            return;
-        }
-
+        complete_pending_collection_rebuild_if_needed();
         run_round(
             run_round_request {
                 run_round_mode::normal,
@@ -272,5 +238,29 @@ void base_process::process() {
                 empty_selector_snapshot
             }
         );
+
+        experiment_requested = shared.load_experiment_mode_enabled();
+        if (!experiment_requested) {
+            const std::uint64_t now_ns = static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()
+                ).count()
+            );
+            experiment_requested = shared.try_enable_experiment_mode(now_ns);
+        }
+        if (experiment_requested) {
+            break;
+        }
+    }
+
+    if (experiment_requested) {
+        if(generate_evaluate_task_runner->load_collection_phase_state() ==
+            collection_phase_state::collecting_shared_scores) {
+            generate_evaluate_task_runner->finish_shared_collection();
+            pending_collection_rebuild_flag = true;
+        }
+        complete_pending_collection_rebuild_if_needed();
+        
+        guided_iterate_task_runner->enter_experiment_mode();
     }
 }

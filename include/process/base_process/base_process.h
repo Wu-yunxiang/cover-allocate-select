@@ -54,19 +54,7 @@ public:
     virtual void process();
 
 protected:
-    void sync_round_covered_targets();
     run_round_result run_round(const run_round_request& request);
-    void update_leaf_thresholds_for_round();
-    void run_generate_phase(
-        std::uint64_t time_limit_ns,
-        std::uint64_t& guided_time_limit_ns
-    );
-    void run_guided_phase(
-        std::uint64_t time_limit_ns,
-        run_round_mode mode,
-        const std::vector<selector_snapshot_entry>& selector_snapshot
-    );
-    void run_self_iterate_phase(std::uint64_t time_limit_ns);
 
     // Shared state
     shared_state& shared;
@@ -102,4 +90,21 @@ protected:
     std::uint64_t local_plan_version = std::numeric_limits<std::uint64_t>::max();
     allocation_plan process_allocation_plan {};
     std::uint64_t base_slice_unit_ns = 0;
+
+private:
+    void sync_round_covered_targets();
+    void update_leaf_thresholds_for_round();
+    void run_generate_phase(
+        std::uint64_t time_limit_ns,
+        std::uint64_t& guided_time_limit_ns
+    );
+    void run_guided_phase(
+        std::uint64_t time_limit_ns,
+        run_round_mode mode,
+        const std::vector<selector_snapshot_entry>& selector_snapshot
+    );
+    void run_self_iterate_phase(std::uint64_t time_limit_ns);
+    void complete_pending_collection_rebuild_if_needed();
+
+    bool pending_collection_rebuild_flag = false;
 };

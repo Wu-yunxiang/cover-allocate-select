@@ -7,9 +7,9 @@
 namespace {
 
 constexpr std::uint64_t k_initial_base_slice_unit_ns = 100000;
-constexpr std::uint16_t k_initial_generate_slices = 70;
+constexpr std::uint16_t k_initial_generate_slices = 60;
 constexpr std::uint16_t k_initial_guided_slices = 30;
-constexpr std::uint16_t k_initial_random_slices = 0;
+constexpr std::uint16_t k_initial_random_slices = 10;
 constexpr std::uint64_t k_round_slice_count = 100;
 constexpr std::uint64_t k_quiet_round_count = 50;
 

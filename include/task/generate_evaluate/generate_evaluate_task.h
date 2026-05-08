@@ -8,13 +8,12 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <vector>
 
-struct generate_run_request {
-    std::uint64_t time_limit_ns;
-    const std::vector<double>& leaf_thresholds_by_slot;
-    std::function<void()> refresh_leaf_thresholds_before_finalize;
+enum class collection_phase_state {
+    collecting_shared_scores,
+    shared_collection_finished_pending_rebuild,
+    collection_ready,
 };
 
 struct generate_run_result {
@@ -32,12 +31,11 @@ public:
         std::uint32_t process_id
     );
 
-    generate_run_result run(
-        const generate_run_request& request,
-        bool& need_larger_time_slice_unit
-    );
+    generate_run_result run(std::uint64_t time_limit_ns, bool& need_larger_time_slice_unit);
+    collection_phase_state load_collection_phase_state() const;
     bool collection_phase_completed() const;
-    void finalize_collection_phase(const std::vector<double>& leaf_thresholds_by_slot);
+    void finish_shared_collection();
+    void rebuild_collection_by_thresholds(const std::vector<double>& leaf_thresholds_by_slot);
     void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_leaf_ids);
     void consume_pending_top1_changes(std::vector<head_changed_target>& out_changes);
     bool pop_best_input(
@@ -59,6 +57,6 @@ private:
     initial_input_priorities initial_input_priority_state;
     std::vector<std::uint16_t> next_shared_score_index_by_leaf_slot;
 
-    bool collection_phase_completed_flag = false;
+    collection_phase_state collection_state = collection_phase_state::collecting_shared_scores;
     std::uint32_t local_process_id = 0;
 };

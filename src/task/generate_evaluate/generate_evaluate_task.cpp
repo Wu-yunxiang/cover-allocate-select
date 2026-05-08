@@ -35,12 +35,12 @@ generate_evaluate_task::generate_evaluate_task(
 }
 
 generate_run_result generate_evaluate_task::run(
-    const generate_run_request& request,
+    std::uint64_t time_limit_ns,
     bool& need_larger_time_slice_unit
 ) {
     generate_run_result run_result {};
     const auto should_finalize_collection = [&]() {
-        if (collection_phase_completed_flag) {
+        if (collection_state != collection_phase_state::collecting_shared_scores) {
             return false;
         }
 
@@ -52,31 +52,23 @@ generate_run_result generate_evaluate_task::run(
                shared_generate_state.collection_stop_requested.load(std::memory_order_acquire);
     };
 
-    if (collection_phase_completed_flag) {
-        initial_input_priority_state.update_uncovered_target_thresholds(
-            request.leaf_thresholds_by_slot
-        );
-    }
-
     std::vector<double> generated_input_values(
         static_cast<std::size_t>(g_instrumentation_static.parameter_count),
         0.0
     );
-    while (run_result.elapsed_ns < request.time_limit_ns) {
+    while (run_result.elapsed_ns < time_limit_ns) {
         input_generator_instance.next_input(generated_input_values.data());
 
         const std::uint64_t input_elapsed_ns = run_input(generated_input_values.data());
         run_result.elapsed_ns += input_elapsed_ns;
         generated_count += 1;
         run_result.generated_input_count_delta += 1;
-        if (input_elapsed_ns > request.time_limit_ns) {
+        if (input_elapsed_ns > time_limit_ns) {
             need_larger_time_slice_unit = true;
         }
 
         if (should_finalize_collection()) {
-            assert(static_cast<bool>(request.refresh_leaf_thresholds_before_finalize));
-            request.refresh_leaf_thresholds_before_finalize();
-            finalize_collection_phase(request.leaf_thresholds_by_slot);
+            finish_shared_collection();
             run_result.collection_finished_this_round = true;
             return run_result;
         }
@@ -84,8 +76,12 @@ generate_run_result generate_evaluate_task::run(
     return run_result;
 }
 
+collection_phase_state generate_evaluate_task::load_collection_phase_state() const {
+    return collection_state;
+}
+
 bool generate_evaluate_task::collection_phase_completed() const {
-    return collection_phase_completed_flag;
+    return collection_state == collection_phase_state::collection_ready;
 }
 
 void generate_evaluate_task::update_covered_targets(
@@ -121,7 +117,7 @@ bool generate_evaluate_task::pop_best_input(
         return false;
     }
 
-    if (!collection_phase_completed_flag) {
+    if (collection_state == collection_phase_state::collecting_shared_scores) {
         const std::uint32_t leaf_slot = g_instrumentation_static.leaf_slot_by_node_id[uncovered_leaf_id];
         std::uint16_t& next_shared_score_index = next_shared_score_index_by_leaf_slot[leaf_slot];
         shared_generate_state.write_score(
@@ -141,15 +137,10 @@ bool generate_evaluate_task::pop_best_input(
     return true;
 }
 
-void generate_evaluate_task::finalize_collection_phase(
-    const std::vector<double>& leaf_thresholds_by_slot
-) {
-    if (collection_phase_completed_flag) {
+void generate_evaluate_task::finish_shared_collection() {
+    if (collection_state != collection_phase_state::collecting_shared_scores) {
         return;
     }
-    assert(
-        leaf_thresholds_by_slot.size() == g_instrumentation_static.leaf_node_ids.size()
-    );
 
     const std::vector<std::uint32_t>& current_uncovered_leaf_ids =
         g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids;
@@ -201,11 +192,24 @@ void generate_evaluate_task::finalize_collection_phase(
         current_uncovered_leaf_slots
     );
 
+    collection_state = collection_phase_state::shared_collection_finished_pending_rebuild;
+}
+
+void generate_evaluate_task::rebuild_collection_by_thresholds(
+    const std::vector<double>& leaf_thresholds_by_slot
+) {
+    if (collection_state != collection_phase_state::shared_collection_finished_pending_rebuild) {
+        return;
+    }
+    assert(
+        leaf_thresholds_by_slot.size() == g_instrumentation_static.leaf_node_ids.size()
+    );
+
     initial_input_priority_state.update_uncovered_target_thresholds(
         leaf_thresholds_by_slot
     );
     initial_input_priority_state.compact_uncovered_targets_by_thresholds();
-    collection_phase_completed_flag = true;
+    collection_state = collection_phase_state::collection_ready;
 }
 
 std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
