@@ -1,6 +1,7 @@
 #include "task/generate_evaluate/generate_evaluate_task.h"
 #include "task/generate_evaluate/generate_evaluate_constants.h"
 #include "instrumentation/function_execution_state.h"
+#include "instrumentation/insert_module/pen_runtime.h"
 #include "task/generate_evaluate/GE_mark_state.h"
 
 #include <algorithm>
@@ -214,6 +215,7 @@ void generate_evaluate_task::rebuild_collection_by_thresholds(
 
 std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
     const auto begin_time = std::chrono::steady_clock::now();
+    g_sample_execution_mode = sample_execution_mode::generate_scoring;
     g_function_execution_state.clear();
     g_GE_mark_state.clear();
     __function_under_cover_entry(input_values);
@@ -224,7 +226,7 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
         for (std::uint32_t leaf_id : g_instrumentation_runtime.uncovered_leaves_by_node[node_id].leaf_ids) {
             scored_leaf_ids.push_back(leaf_id);
             scores.push_back(
-                static_cast<double>(g_instrumentation_static.depth_by_node[leaf_id]) + 1.0 -
+                static_cast<double>(g_instrumentation_static.depth_by_node[leaf_id]) -
                 marked_node_score.score_to_subtract
             );
         }

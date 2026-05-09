@@ -1,10 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
-project(coverme_tree_select LANGUAGES C CXX)
+project(cover_allocate_select LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
 find_program(CLANG_BIN NAMES clang REQUIRED)
 find_program(OPT_BIN NAMES opt REQUIRED)
@@ -63,47 +62,54 @@ if(NOT EXISTS "${TARGET_SOURCE_PATH}")
     message(FATAL_ERROR "Target source does not exist: ${TARGET_SOURCE_PATH}")
 endif()
 
-set(INSERT_PEN_SO "${CMAKE_BINARY_DIR}/insert_pen.so")
-add_custom_command(
-    OUTPUT "${INSERT_PEN_SO}"
-    COMMAND ${CMAKE_CXX_COMPILER} -shared -fPIC
-            "${CMAKE_SOURCE_DIR}/src/insert_module/insert_pen.cpp"
-            -o "${INSERT_PEN_SO}"
-            ${LLVM_CXXFLAGS} ${LLVM_LDFLAGS} ${LLVM_LIBS} ${LLVM_SYSTEM_LIBS}
-    DEPENDS "${CMAKE_SOURCE_DIR}/src/insert_module/insert_pen.cpp"
-    COMMENT "Building LLVM insert pass plugin"
-    VERBATIM
-)
-add_custom_target(insert_pen ALL DEPENDS "${INSERT_PEN_SO}")
-
+set(INSTRUMENTATION_OUTPUT_DIR "${CMAKE_SOURCE_DIR}/output")
+set(INSTRUMENTATION_RESULT_PATH "${INSTRUMENTATION_OUTPUT_DIR}/instrumentation_result.txt")
 set(TARGET_BC "${CMAKE_BINARY_DIR}/target.bc")
-set(TARGET_PEN_BC "${CMAKE_BINARY_DIR}/target.pen.bc")
-set(TARGET_PEN_OBJ "${CMAKE_BINARY_DIR}/target.pen.o")
+set(TARGET_INSTRUMENTED_BC "${CMAKE_BINARY_DIR}/target.instrumented.bc")
+set(TARGET_INSTRUMENTED_OBJ "${CMAKE_BINARY_DIR}/target.instrumented.o")
+
+add_library(insert_cover MODULE
+    src/instrumentation/insert_module/insert_cover_pass.cpp
+)
+target_include_directories(insert_cover PRIVATE include)
+target_compile_options(insert_cover PRIVATE ${LLVM_CXXFLAGS})
+target_link_options(insert_cover PRIVATE ${LLVM_LDFLAGS})
+target_link_libraries(insert_cover PRIVATE ${LLVM_LIBS} ${LLVM_SYSTEM_LIBS})
+set_target_properties(insert_cover PROPERTIES
+    PREFIX ""
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+    OUTPUT_NAME "insert_cover"
+)
 
 add_custom_command(
-    OUTPUT "${TARGET_PEN_OBJ}"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/output"
-    COMMAND ${CLANG_BIN} -emit-llvm -c -fPIC -Xclang -disable-O0-optnone "${TARGET_SOURCE_PATH}" -o "${TARGET_BC}"
-    COMMAND ${OPT_BIN} -load-pass-plugin "${INSERT_PEN_SO}" -passes=insert-pen -funcname=${TARGET_FUNCTION_NAME} "${TARGET_BC}" -o "${TARGET_PEN_BC}"
-    COMMAND ${CLANG_BIN} -fPIC -c "${TARGET_PEN_BC}" -o "${TARGET_PEN_OBJ}"
-    DEPENDS insert_pen "${TARGET_SOURCE_PATH}"
+    OUTPUT "${TARGET_INSTRUMENTED_OBJ}" "${INSTRUMENTATION_RESULT_PATH}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${INSTRUMENTATION_OUTPUT_DIR}"
+    COMMAND ${CLANG_BIN} -emit-llvm -c -fPIC -Xclang -disable-O0-optnone
+            "${TARGET_SOURCE_PATH}" -o "${TARGET_BC}"
+    COMMAND ${OPT_BIN}
+            -load-pass-plugin "$<TARGET_FILE:insert_cover>"
+            -passes=insert-cover
+            -funcname=${TARGET_FUNCTION_NAME}
+            -meta-output=${INSTRUMENTATION_RESULT_PATH}
+            "${TARGET_BC}"
+            -o "${TARGET_INSTRUMENTED_BC}"
+    COMMAND ${CLANG_BIN} -fPIC -c "${TARGET_INSTRUMENTED_BC}" -o "${TARGET_INSTRUMENTED_OBJ}"
+    DEPENDS insert_cover "${TARGET_SOURCE_PATH}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
     COMMENT "Instrumenting target source and generating object"
     VERBATIM
 )
+add_custom_target(instrument_target ALL DEPENDS "${TARGET_INSTRUMENTED_OBJ}" "${INSTRUMENTATION_RESULT_PATH}")
 
-add_custom_target(instrument_target ALL DEPENDS "${TARGET_PEN_OBJ}")
+file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
+list(REMOVE_ITEM PROJECT_SOURCES "${CMAKE_SOURCE_DIR}/src/instrumentation/insert_module/insert_cover_pass.cpp")
 
-add_library(coverage SHARED
-    src/data_structure/branch_tree.cpp
-    src/data_structure/prepare_for_update.cpp
-    src/data_structure/select_priority.cpp
-    src/insert_module/pen.cpp
-    src/insert_module/interface_for_py.cpp
-    "${TARGET_PEN_OBJ}"
+add_executable(cover_allocate_select
+    ${PROJECT_SOURCES}
+    "${TARGET_INSTRUMENTED_OBJ}"
 )
-
-target_include_directories(coverage PRIVATE include)
-add_dependencies(coverage instrument_target)
-
-set_target_properties(coverage PROPERTIES OUTPUT_NAME _coverage)
+target_include_directories(cover_allocate_select PRIVATE include)
+add_dependencies(cover_allocate_select instrument_target)
+set_target_properties(cover_allocate_select PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)

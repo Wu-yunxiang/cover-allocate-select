@@ -2,11 +2,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <random>
 
 struct optimization_result {
     std::uint64_t elapsed_ns = 0;
     bool succeeded = false;
-    double best_score = 0.0;
+    double best_score = -1.0;
 };
 
 class optimizer {
@@ -28,4 +29,6 @@ public:
 private:
     void (*function_under_cover_entry)(const double* input_values) = nullptr;
     std::size_t parameter_count = 0;
+    std::mt19937_64 engine;
+    bool engine_initialized = false;
 };

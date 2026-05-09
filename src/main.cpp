@@ -1,5 +1,6 @@
 #include "instrumentation/instrumentation_state.h"
 #include "process/allocation_experiment_process.h"
+#include "process/components/optimizer/kernel/options.h"
 #include "process/worker_process.h"
 #include "shared/config.h"
 #include "shared/generate_evaluate_shared_state.h"
@@ -114,6 +115,11 @@ int main(int argc, char** argv) {
     const std::uint64_t target_covered_node_count = static_cast<std::uint64_t>(std::ceil(
         clamped_coverage_ratio * static_cast<double>(g_instrumentation_static.node_count)
     ));
+    optimizer_kernel::optimizer_options optimizer_options =
+        optimizer_kernel::make_default_optimizer_options(
+            static_cast<std::size_t>(g_instrumentation_static.parameter_count)
+        );
+    optimizer_kernel::g_optimizer_options = &optimizer_options;
 
     const std::uint32_t total_process_count = shared_generate->total_process_count;
     const std::uint32_t worker_count = total_process_count - 1;

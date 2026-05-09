@@ -28,3 +28,5 @@ output/
 effective_input.txt
 .vscode/
 .history/
+new_benchs/
+benchs/

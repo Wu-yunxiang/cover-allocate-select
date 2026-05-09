@@ -106,10 +106,14 @@ guided_iterate_run_result guided_iterate_task::run(
             handled_newly_covered_leaf_count = round_newly_covered_leaf_ids.size();
         }
 
+        const double effective_best_score =
+            optimizer_result.best_score < 0.0 || optimizer_result.best_score > current_score
+                ? current_score
+                : optimizer_result.best_score;
         decision_selector_instance.update_after_iteration(
             target_id,
             current_score > 0.0
-                ? (current_score - optimizer_result.best_score) / current_score
+                ? (current_score - effective_best_score) / current_score
                 : -1.0,
             experiment_mode_entered && !optimizer_result.succeeded
         );
