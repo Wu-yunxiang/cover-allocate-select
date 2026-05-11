@@ -1,4 +1,4 @@
-#include "process/components/optimizer.h"
+#include "process/components/optimizer/optimizer.h"
 
 #include "instrumentation/function_execution_state.h"
 #include "instrumentation/instrumentation_state.h"
@@ -14,6 +14,8 @@
 #include <stdexcept>
 #include <vector>
 
+extern "C" void __function_under_cover_entry(const double* input_values);
+
 namespace {
 
 using steady_clock = std::chrono::steady_clock;
@@ -27,50 +29,38 @@ std::uint64_t load_steady_time_ns() {
 }
 
 struct optimizer_stop_signal : public std::exception {
-    explicit optimizer_stop_signal(bool caused_by_full_coverage)
-        : full_coverage(caused_by_full_coverage) {}
-
     const char* what() const noexcept override {
-        return full_coverage ? "optimizer stop: all covered" : "optimizer stop: target covered";
+        return "optimizer stop";
     }
-
-    bool full_coverage = false;
 };
 
 struct sample_evaluation_result {
-    double objective_score = 0.0;
-    bool has_effective_score = false;
-    double effective_score = -1.0;
+    double score = 0.0;
     bool target_covered = false;
     bool has_new_coverage = false;
     bool all_covered = false;
 };
 
 sample_evaluation_result evaluate_target_sample(
-    void (*function_under_cover_entry)(const double* input_values),
     std::uint32_t target_leaf_id,
     const std::vector<double>& candidate_input,
     std::uint64_t& coverage_update_elapsed_ns
 ) {
     sample_evaluation_result result {};
-    result.objective_score =
+    result.score =
         static_cast<double>(g_instrumentation_static.depth_by_node[target_leaf_id]) + 1.0;
 
     g_sample_execution_mode = sample_execution_mode::target_optimization;
     g_function_execution_state.clear();
     initialize_target_sample_state(target_leaf_id);
-    function_under_cover_entry(candidate_input.data());
+    __function_under_cover_entry(candidate_input.data());
 
     result.has_new_coverage = !g_function_execution_state.newly_covered_node_ids.empty();
     result.target_covered = g_target_sample_state.target_covered;
     if (result.target_covered) {
-        result.objective_score = 0.0;
-        result.effective_score = 0.0;
-        result.has_effective_score = true;
+        result.score = 0.0;
     } else {
-        result.effective_score = compute_current_target_score();
-        result.objective_score = result.effective_score;
-        result.has_effective_score = true;
+        result.score = compute_current_target_score();
     }
 
     if (result.has_new_coverage) {
@@ -91,11 +81,9 @@ sample_evaluation_result evaluate_target_sample(
 }  // namespace
 
 optimizer::optimizer(
-    void (*function_under_cover_entry_ref)(const double* input_values),
     std::size_t parameter_count_in
 )
-    : function_under_cover_entry(function_under_cover_entry_ref),
-      parameter_count(parameter_count_in) {}
+    : parameter_count(parameter_count_in) {}
 
 optimization_result optimizer::run(
     std::uint32_t target_id,
@@ -109,7 +97,7 @@ optimization_result optimizer::run(
     optimization_result result {};
     const auto run_begin_time = steady_clock::now();
     std::uint64_t coverage_update_elapsed_ns = 0;
-    double best_effective_score = -1.0;
+    double best_score = -1.0;
 
     optimizer_kernel::optimizer_options default_options =
         optimizer_kernel::make_default_optimizer_options(parameter_count);
@@ -126,26 +114,23 @@ optimization_result optimizer::run(
     const optimizer_kernel::objective_function objective =
         [&](const std::vector<double>& candidate_input) {
             const sample_evaluation_result sample_result = evaluate_target_sample(
-                function_under_cover_entry,
                 target_id,
                 candidate_input,
                 coverage_update_elapsed_ns
             );
 
-            if (sample_result.has_effective_score &&
-                (best_effective_score < 0.0 ||
-                 sample_result.effective_score < best_effective_score)) {
-                best_effective_score = sample_result.effective_score;
+            if (best_score < 0.0 || sample_result.score < best_score) {
+                best_score = sample_result.score;
             }
 
             if (sample_result.all_covered) {
-                throw optimizer_stop_signal(true);
+                throw optimizer_stop_signal {};
             }
             if (sample_result.target_covered) {
-                throw optimizer_stop_signal(false);
+                throw optimizer_stop_signal {};
             }
 
-            return sample_result.objective_score;
+            return sample_result.score;
         };
 
     try {
@@ -170,6 +155,6 @@ optimization_result optimizer::run(
     result.elapsed_ns = total_elapsed_ns > coverage_update_elapsed_ns
                             ? total_elapsed_ns - coverage_update_elapsed_ns
                             : 0;
-    result.best_score = best_effective_score;
+    result.best_score = best_score;
     return result;
 }

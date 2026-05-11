@@ -1,7 +1,7 @@
 #pragma once
 
 #include "instrumentation/instrumentation_state.h"
-#include "process/components/optimizer.h"
+#include "process/components/optimizer/optimizer.h"
 #include "shared/shared_state.h"
 #include "task/guided_iterate/decision_selector.h"
 

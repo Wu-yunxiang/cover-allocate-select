@@ -12,10 +12,7 @@ struct optimization_result {
 
 class optimizer {
 public:
-    optimizer(
-        void (*function_under_cover_entry_ref)(const double* input_values),
-        std::size_t parameter_count_in
-    );
+    explicit optimizer(std::size_t parameter_count_in);
 
     optimization_result run(
         std::uint32_t target_id,
@@ -27,7 +24,6 @@ public:
     }
 
 private:
-    void (*function_under_cover_entry)(const double* input_values) = nullptr;
     std::size_t parameter_count = 0;
     std::mt19937_64 engine;
     bool engine_initialized = false;

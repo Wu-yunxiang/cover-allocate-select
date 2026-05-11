@@ -16,11 +16,10 @@ base_process::base_process(
     std::uint64_t process_seed,
     std::uint32_t process_id
 )
-    : shared(shared_state_ref),
+      : shared(shared_state_ref),
       shared_generate(shared_generate_state_ref),
       process_id(process_id),
       optimizer_instance(
-          __function_under_cover_entry,
           static_cast<std::size_t>(g_instrumentation_static.parameter_count)
       ),
       leaf_threshold_state(

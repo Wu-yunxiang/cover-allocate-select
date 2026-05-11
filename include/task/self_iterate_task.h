@@ -1,7 +1,7 @@
 #pragma once
 
 #include "process/components/input_generator.h"
-#include "process/components/optimizer.h"
+#include "process/components/optimizer/optimizer.h"
 
 #include <cstdint>
 #include <random>

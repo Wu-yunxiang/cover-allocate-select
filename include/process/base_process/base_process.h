@@ -4,7 +4,7 @@
 #include "process/base_process/leaf_thresholds_state.h"
 #include "process/components/coverage_updater.h"
 #include "process/components/input_generator.h"
-#include "process/components/optimizer.h"
+#include "process/components/optimizer/optimizer.h"
 #include "shared/generate_evaluate_shared_state.h"
 #include "shared/shared_state.h"
 #include "task/generate_evaluate/generate_evaluate_task.h"
