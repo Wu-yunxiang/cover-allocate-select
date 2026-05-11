@@ -2,16 +2,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace optimizer_kernel {
 namespace {
-
-constexpr double k_golden_ratio = 0.6180339887498948482;
-constexpr double k_initial_alpha = 1.0;
-constexpr double k_expand_ratio = 2.0;
-constexpr std::size_t k_max_expand_steps = 24;
-constexpr std::size_t k_max_search_steps = 96;
 
 std::vector<double> add_scaled_direction(
     const std::vector<double>& point,
@@ -34,60 +33,339 @@ bool direction_is_zero(const std::vector<double>& direction) {
     return true;
 }
 
-double evaluate_line(
-    const objective_function& objective,
-    const std::vector<double>& point,
-    const std::vector<double>& direction,
-    double alpha
-) {
-    return objective(add_scaled_direction(point, direction, alpha));
-}
-
-struct bracket_result {
-    double left = 0.0;
-    double right = 0.0;
+struct bracket_data {
+    double xa = 0.0;
+    double xb = 0.0;
+    double xc = 0.0;
+    double fa = 0.0;
+    double fb = 0.0;
+    double fc = 0.0;
+    std::size_t function_evaluations = 0;
 };
 
-bracket_result bracket_line_minimum(
-    const objective_function& objective,
-    const std::vector<double>& point,
-    const std::vector<double>& direction,
-    double current_value
+class bracket_error : public std::runtime_error {
+public:
+    bracket_error(
+        const std::string& message_in,
+        bracket_data data_in
+    )
+        : std::runtime_error(message_in),
+          data(std::move(data_in)) {}
+
+    bracket_data data;
+};
+
+struct scalar_minimize_result {
+    double x = 0.0;
+    double fun = 0.0;
+    std::size_t iterations = 0;
+    std::size_t function_evaluations = 0;
+    bool success = true;
+    std::string message;
+};
+
+bracket_data bracket_minimum(
+    const std::function<double(double)>& function,
+    double xa = 0.0,
+    double xb = 1.0,
+    double grow_limit = 110.0,
+    std::size_t max_iterations = 1000
 ) {
-    double a = 0.0;
-    double fa = current_value;
+    constexpr double k_gold = 1.618034;
+    constexpr double k_very_small_num = 1e-21;
 
-    double b = k_initial_alpha;
-    double fb = evaluate_line(objective, point, direction, b);
-    if (fb >= fa) {
-        const double negative_alpha = -k_initial_alpha;
-        const double negative_value = evaluate_line(
-            objective,
-            point,
-            direction,
-            negative_alpha
-        );
-        if (negative_value >= fa) {
-            return {-k_initial_alpha, k_initial_alpha};
+    bracket_data data {};
+    data.xa = xa;
+    data.xb = xb;
+    data.fa = function(data.xa);
+    data.fb = function(data.xb);
+    data.function_evaluations = 2;
+
+    if (data.fa < data.fb) {
+        std::swap(data.xa, data.xb);
+        std::swap(data.fa, data.fb);
+    }
+
+    data.xc = data.xb + k_gold * (data.xb - data.xa);
+    data.fc = function(data.xc);
+    ++data.function_evaluations;
+
+    std::size_t iteration = 0;
+    while (data.fc < data.fb) {
+        const double tmp1 = (data.xb - data.xa) * (data.fb - data.fc);
+        const double tmp2 = (data.xb - data.xc) * (data.fb - data.fa);
+        const double val = tmp2 - tmp1;
+        const double denom = std::abs(val) < k_very_small_num
+                                 ? 2.0 * k_very_small_num
+                                 : 2.0 * val;
+        double w = data.xb -
+            ((data.xb - data.xc) * tmp2 - (data.xb - data.xa) * tmp1) / denom;
+        const double wlim = data.xb + grow_limit * (data.xc - data.xb);
+        const std::string message =
+            "No valid bracket was found before the iteration limit was reached. "
+            "Consider trying different initial points or increasing `maxiter`.";
+        if (iteration > max_iterations) {
+            throw std::runtime_error(message);
         }
-        b = negative_alpha;
-        fb = negative_value;
+        ++iteration;
+
+        double fw = 0.0;
+        if ((w - data.xc) * (data.xb - w) > 0.0) {
+            fw = function(w);
+            ++data.function_evaluations;
+            if (fw < data.fc) {
+                data.xa = data.xb;
+                data.xb = w;
+                data.fa = data.fb;
+                data.fb = fw;
+                break;
+            }
+            if (fw > data.fb) {
+                data.xc = w;
+                data.fc = fw;
+                break;
+            }
+            w = data.xc + k_gold * (data.xc - data.xb);
+            fw = function(w);
+            ++data.function_evaluations;
+        } else if ((w - wlim) * (wlim - data.xc) >= 0.0) {
+            w = wlim;
+            fw = function(w);
+            ++data.function_evaluations;
+        } else if ((w - wlim) * (data.xc - w) > 0.0) {
+            fw = function(w);
+            ++data.function_evaluations;
+            if (fw < data.fc) {
+                data.xb = data.xc;
+                data.xc = w;
+                w = data.xc + k_gold * (data.xc - data.xb);
+                data.fb = data.fc;
+                data.fc = fw;
+                fw = function(w);
+                ++data.function_evaluations;
+            }
+        } else {
+            w = data.xc + k_gold * (data.xc - data.xb);
+            fw = function(w);
+            ++data.function_evaluations;
+        }
+
+        data.xa = data.xb;
+        data.xb = data.xc;
+        data.xc = w;
+        data.fa = data.fb;
+        data.fb = data.fc;
+        data.fc = fw;
     }
 
-    double c = b * k_expand_ratio;
-    double fc = evaluate_line(objective, point, direction, c);
-    std::size_t expand_step = 0;
-    while (fc < fb && expand_step < k_max_expand_steps) {
-        a = b;
-        fa = fb;
-        b = c;
-        fb = fc;
-        c = b * k_expand_ratio;
-        fc = evaluate_line(objective, point, direction, c);
-        ++expand_step;
+    const bool cond1 =
+        ((data.fb < data.fc) && (data.fb <= data.fa)) ||
+        ((data.fb < data.fa) && (data.fb <= data.fc));
+    const bool cond2 =
+        (data.xa < data.xb && data.xb < data.xc) ||
+        (data.xc < data.xb && data.xb < data.xa);
+    const bool cond3 =
+        std::isfinite(data.xa) && std::isfinite(data.xb) && std::isfinite(data.xc);
+    if (!(cond1 && cond2 && cond3)) {
+        throw bracket_error(
+            "The algorithm terminated without finding a valid bracket. Consider trying different initial points.",
+            data
+        );
     }
 
-    return {std::min(a, c), std::max(a, c)};
+    return data;
+}
+
+class brent_minimizer {
+public:
+    brent_minimizer(
+        std::function<double(double)> function_in,
+        double tolerance_in = 1.48e-8,
+        std::size_t max_iterations_in = 500
+    )
+        : function(std::move(function_in)),
+          tolerance(tolerance_in),
+          max_iterations(max_iterations_in) {}
+
+    void optimize() {
+        bracket_data bracket = bracket_minimum(function);
+
+        double x = bracket.xb;
+        double w = bracket.xb;
+        double v = bracket.xb;
+        double fx = bracket.fb;
+        double fw = bracket.fb;
+        double fv = bracket.fb;
+        double a = std::min(bracket.xa, bracket.xc);
+        double b = std::max(bracket.xa, bracket.xc);
+        double deltax = 0.0;
+        double rat = 0.0;
+        std::size_t iteration = 0;
+        std::size_t function_evaluations = bracket.function_evaluations;
+
+        while (iteration < max_iterations) {
+            const double tol1 = tolerance * std::abs(x) + minimum_tolerance;
+            const double tol2 = 2.0 * tol1;
+            const double midpoint = 0.5 * (a + b);
+            if (std::abs(x - midpoint) < (tol2 - 0.5 * (b - a))) {
+                break;
+            }
+
+            if (std::abs(deltax) <= tol1) {
+                deltax = (x >= midpoint) ? (a - x) : (b - x);
+                rat = golden_constant * deltax;
+            } else {
+                const double tmp1 = (x - w) * (fx - fv);
+                double tmp2 = (x - v) * (fx - fw);
+                double p = (x - v) * tmp2 - (x - w) * tmp1;
+                tmp2 = 2.0 * (tmp2 - tmp1);
+                if (tmp2 > 0.0) {
+                    p = -p;
+                }
+                tmp2 = std::abs(tmp2);
+                const double dx_temp = deltax;
+                deltax = rat;
+                if ((p > tmp2 * (a - x)) &&
+                    (p < tmp2 * (b - x)) &&
+                    (std::abs(p) < std::abs(0.5 * tmp2 * dx_temp))) {
+                    rat = p / tmp2;
+                    const double u = x + rat;
+                    if (((u - a) < tol2) || ((b - u) < tol2)) {
+                        rat = midpoint - x >= 0.0 ? tol1 : -tol1;
+                    }
+                } else {
+                    deltax = (x >= midpoint) ? (a - x) : (b - x);
+                    rat = golden_constant * deltax;
+                }
+            }
+
+            double u = 0.0;
+            if (std::abs(rat) < tol1) {
+                u = rat >= 0.0 ? x + tol1 : x - tol1;
+            } else {
+                u = x + rat;
+            }
+            const double fu = function(u);
+            ++function_evaluations;
+
+            if (fu > fx) {
+                if (u < x) {
+                    a = u;
+                } else {
+                    b = u;
+                }
+                if ((fu <= fw) || (w == x)) {
+                    v = w;
+                    w = u;
+                    fv = fw;
+                    fw = fu;
+                } else if ((fu <= fv) || (v == x) || (v == w)) {
+                    v = u;
+                    fv = fu;
+                }
+            } else {
+                if (u >= x) {
+                    a = x;
+                } else {
+                    b = x;
+                }
+                v = w;
+                w = x;
+                x = u;
+                fv = fw;
+                fw = fx;
+                fx = fu;
+            }
+
+            ++iteration;
+        }
+
+        minimum_x = x;
+        minimum_value = fx;
+        iterations = iteration;
+        this->function_evaluations = function_evaluations;
+    }
+
+    scalar_minimize_result result() const {
+        scalar_minimize_result result {};
+        result.x = minimum_x;
+        result.fun = minimum_value;
+        result.iterations = iterations;
+        result.function_evaluations = function_evaluations;
+        result.success =
+            iterations < max_iterations &&
+            !(std::isnan(result.x) || std::isnan(result.fun));
+        if (result.success) {
+            result.message =
+                "\nOptimization terminated successfully;\n"
+                "The returned value satisfies the termination criteria\n"
+                "(using xtol = " + std::to_string(tolerance) + " )";
+        } else if (iterations >= max_iterations) {
+            result.message = "\nMaximum number of iterations exceeded";
+        } else {
+            result.message = "NaN result encountered.";
+        }
+        return result;
+    }
+
+private:
+    static constexpr double minimum_tolerance = 1.0e-11;
+    static constexpr double golden_constant = 0.3819660;
+
+    std::function<double(double)> function;
+    double tolerance = 1.48e-8;
+    std::size_t max_iterations = 500;
+    double minimum_x = 0.0;
+    double minimum_value = 0.0;
+    std::size_t iterations = 0;
+    std::size_t function_evaluations = 0;
+};
+
+scalar_minimize_result minimize_scalar_brent(
+    const std::function<double(double)>& function,
+    double xtol = 1.48e-8,
+    std::size_t max_iterations = 500
+) {
+    if (xtol < 0.0) {
+        throw std::invalid_argument("tolerance should be >= 0");
+    }
+
+    brent_minimizer minimizer(function, xtol, max_iterations);
+    minimizer.optimize();
+    return minimizer.result();
+}
+
+scalar_minimize_result recover_from_bracket_error(
+    const std::function<double(double)>& function,
+    double xtol
+) {
+    try {
+        return minimize_scalar_brent(function, xtol);
+    } catch (const bracket_error& error) {
+        scalar_minimize_result result {};
+        const bracket_data& data = error.data;
+        const bool has_nan =
+            std::isnan(data.xa) || std::isnan(data.xb) || std::isnan(data.xc) ||
+            std::isnan(data.fa) || std::isnan(data.fb) || std::isnan(data.fc);
+        if (has_nan) {
+            result.x = std::numeric_limits<double>::quiet_NaN();
+            result.fun = std::numeric_limits<double>::quiet_NaN();
+        } else if (data.fa <= data.fb && data.fa <= data.fc) {
+            result.x = data.xa;
+            result.fun = data.fa;
+        } else if (data.fb <= data.fa && data.fb <= data.fc) {
+            result.x = data.xb;
+            result.fun = data.fb;
+        } else {
+            result.x = data.xc;
+            result.fun = data.fc;
+        }
+        result.iterations = 0;
+        result.function_evaluations = data.function_evaluations;
+        result.success = false;
+        result.message = error.what();
+        return result;
+    }
 }
 
 }  // namespace
@@ -100,53 +378,28 @@ line_search_result line_search_powell(
     double current_value
 ) {
     if (direction_is_zero(direction)) {
-        return line_search_result {current_value, point, std::vector<double>(direction.size(), 0.0)};
+        return line_search_result {
+            current_value,
+            point,
+            std::vector<double>(direction.size(), 0.0)
+        };
     }
 
-    const bracket_result bracket = bracket_line_minimum(
-        objective,
-        point,
-        direction,
-        current_value
-    );
-    double left = bracket.left;
-    double right = bracket.right;
+    const std::function<double(double)> line_function =
+        [&](double alpha) {
+            return objective(add_scaled_direction(point, direction, alpha));
+        };
 
-    double x1 = right - k_golden_ratio * (right - left);
-    double x2 = left + k_golden_ratio * (right - left);
-    double f1 = evaluate_line(objective, point, direction, x1);
-    double f2 = evaluate_line(objective, point, direction, x2);
-
-    for (std::size_t step = 0; step < k_max_search_steps; ++step) {
-        if (std::abs(right - left) <= tolerance * (std::abs(x1) + std::abs(x2) + 1.0)) {
-            break;
-        }
-
-        if (f1 <= f2) {
-            right = x2;
-            x2 = x1;
-            f2 = f1;
-            x1 = right - k_golden_ratio * (right - left);
-            f1 = evaluate_line(objective, point, direction, x1);
-        } else {
-            left = x1;
-            x1 = x2;
-            f1 = f2;
-            x2 = left + k_golden_ratio * (right - left);
-            f2 = evaluate_line(objective, point, direction, x2);
-        }
-    }
-
-    const double alpha = (f1 <= f2) ? x1 : x2;
-    const double value = (f1 <= f2) ? f1 : f2;
+    const scalar_minimize_result scalar_result =
+        recover_from_bracket_error(line_function, tolerance);
     std::vector<double> direction_step(direction.size(), 0.0);
     for (std::size_t index = 0; index < direction.size(); ++index) {
-        direction_step[index] = alpha * direction[index];
+        direction_step[index] = scalar_result.x * direction[index];
     }
 
     return line_search_result {
-        value,
-        add_scaled_direction(point, direction, alpha),
+        scalar_result.fun,
+        add_scaled_direction(point, direction, scalar_result.x),
         std::move(direction_step)
     };
 }
