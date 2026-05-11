@@ -46,6 +46,7 @@ void initialize_instrumentation_state(const std::string& result_file_path) {
     g_instrumentation_static.parameter_count = parameter_count;
     g_instrumentation_static.node_count = node_count;
     g_instrumentation_static.leaf_count = 0;
+    g_instrumentation_static.branch_count = static_cast<std::uint32_t>(node_count / 2);
     g_instrumentation_static.root_node_ids.clear();
     g_instrumentation_static.depth_by_node.assign(node_count, 0);
     g_instrumentation_static.parent_of_node.assign(node_count, k_invalid_node_id);

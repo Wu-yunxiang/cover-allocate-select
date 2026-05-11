@@ -18,6 +18,7 @@ struct instrumentation_static_state {
     std::uint64_t parameter_count = 0;
     std::uint64_t node_count = 0;
     std::uint64_t leaf_count = 0;
+    std::uint32_t branch_count = 0;
 
     std::vector<std::uint32_t> root_node_ids;
     std::vector<std::uint32_t> depth_by_node;

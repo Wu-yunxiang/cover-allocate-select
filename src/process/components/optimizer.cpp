@@ -6,10 +6,8 @@
 #include "process/components/coverage_updater.h"
 #include "process/components/optimizer/kernel/basinhopping.h"
 #include "process/components/optimizer/kernel/options.h"
-#include "task/generate_evaluate/GE_mark_state.h"
 #include "utils/seed_generator.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <limits>
@@ -26,13 +24,6 @@ std::uint64_t load_steady_time_ns() {
             steady_clock::now().time_since_epoch()
         ).count()
     );
-}
-
-bool contains_leaf_id(
-    const std::vector<std::uint32_t>& leaf_ids,
-    std::uint32_t leaf_id
-) {
-    return std::find(leaf_ids.begin(), leaf_ids.end(), leaf_id) != leaf_ids.end();
 }
 
 struct optimizer_stop_signal : public std::exception {
@@ -67,43 +58,19 @@ sample_evaluation_result evaluate_target_sample(
 
     g_sample_execution_mode = sample_execution_mode::target_optimization;
     g_function_execution_state.clear();
-    g_GE_mark_state.clear();
+    initialize_target_sample_state(target_leaf_id);
     function_under_cover_entry(candidate_input.data());
 
     result.has_new_coverage = !g_function_execution_state.newly_covered_node_ids.empty();
-    result.target_covered = contains_leaf_id(
-        g_function_execution_state.newly_covered_leaf_ids,
-        target_leaf_id
-    );
+    result.target_covered = g_target_sample_state.target_covered;
     if (result.target_covered) {
         result.objective_score = 0.0;
         result.effective_score = 0.0;
         result.has_effective_score = true;
     } else {
-        const std::vector<std::uint32_t>& target_ancestors =
-            g_instrumentation_static.ancestor_nodes_by_leaf_id[target_leaf_id];
-        for (std::uint32_t node_id : target_ancestors) {
-            const std::uint32_t marked_position =
-                g_GE_mark_state.marked_node_position_by_node_id[node_id];
-            if (marked_position >= g_GE_mark_state.marked_node_scores.size()) {
-                continue;
-            }
-
-            const marked_node_score& candidate_mark =
-                g_GE_mark_state.marked_node_scores[marked_position];
-            if (candidate_mark.node_id != node_id) {
-                continue;
-            }
-
-            const double candidate_score =
-                static_cast<double>(g_instrumentation_static.depth_by_node[target_leaf_id]) -
-                candidate_mark.score_to_subtract;
-            if (!result.has_effective_score || candidate_score < result.effective_score) {
-                result.effective_score = candidate_score;
-                result.objective_score = candidate_score;
-                result.has_effective_score = true;
-            }
-        }
+        result.effective_score = compute_current_target_score();
+        result.objective_score = result.effective_score;
+        result.has_effective_score = true;
     }
 
     if (result.has_new_coverage) {

@@ -1,21 +1,17 @@
 #include "task/generate_evaluate/GE_mark_state.h"
 
-#include <limits>
-
-namespace {
-constexpr std::uint32_t k_invalid_marked_node_position =
-    std::numeric_limits<std::uint32_t>::max();
-}
-
 GE_mark_state g_GE_mark_state;
 
 void GE_mark_state::initialize(std::uint32_t node_count) {
     marked_node_scores.clear();
     marked_node_scores.reserve(static_cast<std::size_t>(node_count));
+    visited_node_ids.clear();
+    visited_node_ids.reserve(static_cast<std::size_t>(node_count));
     marked_node_position_by_node_id.assign(
         static_cast<std::size_t>(node_count),
         k_invalid_marked_node_position
     );
+    visited_node_flags.assign(static_cast<std::size_t>(node_count), 0);
 }
 
 void GE_mark_state::clear() {
@@ -23,7 +19,11 @@ void GE_mark_state::clear() {
         marked_node_position_by_node_id[marked_node_score.node_id] =
             k_invalid_marked_node_position;
     }
+    for (std::uint32_t node_id : visited_node_ids) {
+        visited_node_flags[node_id] = 0;
+    }
     marked_node_scores.clear();
+    visited_node_ids.clear();
 }
 
 void GE_mark_state::record_marked_node(
