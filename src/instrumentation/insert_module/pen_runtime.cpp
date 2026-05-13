@@ -165,7 +165,8 @@ extern "C" void __pen(
     const std::uint32_t branch_count = g_instrumentation_static.branch_count;
     const std::uint32_t taken_exit_id = taken_true ? br_id : br_id + branch_count;
 
-    if (g_function_execution_state.newly_covered_node_flags[taken_exit_id] == 0) {
+    if (g_instrumentation_runtime.covered_node_flags[taken_exit_id] == 0 &&
+        g_function_execution_state.newly_covered_node_flags[taken_exit_id] == 0) {
         g_function_execution_state.record_newly_covered_node(taken_exit_id);
         if (g_instrumentation_static.is_leaf_node[taken_exit_id]) {
             g_function_execution_state.record_newly_covered_leaf(taken_exit_id);

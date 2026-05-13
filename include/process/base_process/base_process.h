@@ -94,7 +94,7 @@ protected:
     std::uint64_t base_slice_unit_ns = 0;
 
 private:
-    void sync_round_covered_targets();
+    void sync_round_covered_state();
     void update_leaf_thresholds_for_round();
     void run_generate_phase(
         std::uint64_t time_limit_ns,

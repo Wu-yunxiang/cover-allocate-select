@@ -21,6 +21,9 @@ void coverage_updater::update_new_coverage(std::uint64_t now_ns) {
         now_ns
     );
 
+    g_instrumentation_runtime.mark_covered_nodes(
+        g_function_execution_state.newly_covered_node_ids
+    );
     g_instrumentation_runtime.erase_covered_leaves(
         g_function_execution_state.newly_covered_leaf_ids,
         g_instrumentation_static

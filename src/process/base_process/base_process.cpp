@@ -62,11 +62,15 @@ base_process::base_process(
     g_coverage_updater = new coverage_updater(shared, round_newly_covered_leaf_ids);
 }
 
-void base_process::sync_round_covered_targets() {
+void base_process::sync_round_covered_state() {
     round_newly_covered_leaf_ids.clear();
     shared.load_newly_covered_leaf_ids_since(
         last_seen_covered_leaf_count,
         round_newly_covered_leaf_ids
+    );
+    g_instrumentation_runtime.mark_covered_leaf_paths(
+        round_newly_covered_leaf_ids,
+        g_instrumentation_static
     );
     g_instrumentation_runtime.erase_covered_leaves(
         round_newly_covered_leaf_ids,
@@ -77,7 +81,7 @@ void base_process::sync_round_covered_targets() {
 
 run_round_result base_process::run_round(const run_round_request& request) {
     if (request.mode != run_round_mode::comparison_second) {
-        sync_round_covered_targets();
+        sync_round_covered_state();
     }
     const std::size_t covered_target_count_before_round = round_newly_covered_leaf_ids.size();
 

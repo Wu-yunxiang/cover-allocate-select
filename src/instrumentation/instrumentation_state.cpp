@@ -6,6 +6,27 @@
 instrumentation_static_state g_instrumentation_static;
 instrumentation_runtime_state g_instrumentation_runtime;
 
+void instrumentation_runtime_state::mark_covered_nodes(
+    const std::vector<std::uint32_t>& node_ids
+) {
+    for (std::uint32_t node_id : node_ids) {
+        covered_node_flags[node_id] = 1;
+    }
+}
+
+void instrumentation_runtime_state::mark_covered_leaf_paths(
+    const std::vector<std::uint32_t>& leaf_ids,
+    const instrumentation_static_state& static_state
+) {
+    for (std::uint32_t leaf_id : leaf_ids) {
+        const std::vector<std::uint32_t>& ancestors =
+            static_state.ancestor_nodes_by_leaf_id[leaf_id];
+        for (std::uint32_t node_id : ancestors) {
+            covered_node_flags[node_id] = 1;
+        }
+    }
+}
+
 bool uncovered_leaves::erase_leaf(std::uint32_t leaf_id) {
     const std::uint32_t position = leaf_position_by_node_id[leaf_id];
     if (position == k_invalid_node_id) {
@@ -110,6 +131,7 @@ void initialize_instrumentation_state(const std::string& result_file_path) {
 
     g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids = g_instrumentation_static.leaf_node_ids;
     g_instrumentation_runtime.uncovered_leaf_ids.leaf_position_by_node_id.assign(node_count, k_invalid_node_id);
+    g_instrumentation_runtime.covered_node_flags.assign(node_count, 0);
     for (std::uint32_t index = 0; index < g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.size(); ++index) {
         g_instrumentation_runtime.uncovered_leaf_ids.leaf_position_by_node_id[
             g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids[index]
