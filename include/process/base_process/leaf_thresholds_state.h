@@ -15,8 +15,7 @@ struct leaf_thresholds_state {
     );
 
     const std::vector<double>& load_leaf_thresholds_by_slot() const;
-    void update_current_uncovered_leaf_thresholds();
-    void fill_large_thresholds();
+    void update_current_uncovered_leaf_thresholds(bool handle_no_selectable);
 
     std::vector<std::uint64_t> best_target_count_by_slot;
     std::uint64_t generate_elapsed_ns = 0;
@@ -31,4 +30,5 @@ private:
     const std::vector<std::uint32_t>& current_uncovered_leaf_ids;
     const std::vector<std::uint32_t>& leaf_slot_by_node_id;
     std::vector<double> leaf_thresholds_by_slot;
+    std::vector<double> leaf_percentile_for_thresholds_by_slot;
 };

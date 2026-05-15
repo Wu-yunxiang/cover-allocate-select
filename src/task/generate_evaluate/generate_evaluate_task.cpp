@@ -36,8 +36,7 @@ generate_evaluate_task::generate_evaluate_task(
 }
 
 generate_run_result generate_evaluate_task::run(
-    std::uint64_t time_limit_ns,
-    bool& need_larger_time_slice_unit
+    std::uint64_t time_limit_ns
 ) {
     generate_run_result run_result {};
     const auto should_finalize_collection = [&]() {
@@ -64,15 +63,15 @@ generate_run_result generate_evaluate_task::run(
         run_result.elapsed_ns += input_elapsed_ns;
         generated_count += 1;
         run_result.generated_input_count_delta += 1;
-        if (input_elapsed_ns > time_limit_ns) {
-            need_larger_time_slice_unit = true;
-        }
 
         if (should_finalize_collection()) {
             finish_shared_collection();
             run_result.collection_finished_this_round = true;
             return run_result;
         }
+    }
+    if (collection_state == collection_phase_state::collection_ready) {
+        initial_input_priority_state.shrink_uncovered_target_queues_after_collection_if_needed();
     }
     return run_result;
 }
@@ -196,12 +195,9 @@ void generate_evaluate_task::finish_shared_collection() {
     collection_state = collection_phase_state::shared_collection_finished_pending_rebuild;
 }
 
-void generate_evaluate_task::rebuild_collection_by_thresholds(
+void generate_evaluate_task::update_uncovered_target_thresholds(
     const std::vector<double>& leaf_thresholds_by_slot
 ) {
-    if (collection_state != collection_phase_state::shared_collection_finished_pending_rebuild) {
-        return;
-    }
     assert(
         leaf_thresholds_by_slot.size() == g_instrumentation_static.leaf_node_ids.size()
     );
@@ -209,6 +205,16 @@ void generate_evaluate_task::rebuild_collection_by_thresholds(
     initial_input_priority_state.update_uncovered_target_thresholds(
         leaf_thresholds_by_slot
     );
+}
+
+void generate_evaluate_task::rebuild_collection_by_thresholds(
+    const std::vector<double>& leaf_thresholds_by_slot
+) {
+    if (collection_state != collection_phase_state::shared_collection_finished_pending_rebuild) {
+        return;
+    }
+
+    update_uncovered_target_thresholds(leaf_thresholds_by_slot);
     initial_input_priority_state.compact_uncovered_targets_by_thresholds();
     collection_state = collection_phase_state::collection_ready;
 }
@@ -243,16 +249,11 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
     }
 
     const auto end_time = std::chrono::steady_clock::now();
-    const std::uint64_t now_ns = static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            end_time.time_since_epoch()
-        ).count()
-    );
     const std::uint64_t elapsed_ns = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             end_time - begin_time
         ).count()
     );
-    g_coverage_updater->update_new_coverage(now_ns);
+    g_coverage_updater->update_new_coverage();
     return elapsed_ns;
 }

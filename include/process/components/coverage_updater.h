@@ -12,7 +12,7 @@ public:
         std::vector<std::uint32_t>& round_newly_covered_leaf_ids_ref
     );
 
-    void update_new_coverage(std::uint64_t now_ns);
+    void update_new_coverage();
 
 protected:
     shared_state& shared;

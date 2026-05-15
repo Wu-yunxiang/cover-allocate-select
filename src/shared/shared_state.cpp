@@ -11,7 +11,6 @@ constexpr std::uint16_t k_initial_generate_slices = 60;
 constexpr std::uint16_t k_initial_guided_slices = 30;
 constexpr std::uint16_t k_initial_random_slices = 10;
 constexpr std::uint64_t k_round_slice_count = 100;
-constexpr std::uint64_t k_quiet_round_count = 50;
 
 }
 
@@ -45,7 +44,6 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
     shared_state* state = new (mapping) shared_state();
 
     state->shutdown.store(false, std::memory_order_release);
-    state->experiment_mode_enabled.store(false, std::memory_order_release);
     state->base_slice_unit_ns.store(k_initial_base_slice_unit_ns, std::memory_order_release);
 
     state->current_plan.slices[0] = k_initial_generate_slices;
@@ -53,7 +51,6 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
     state->current_plan.slices[2] = k_initial_random_slices;
     state->plan_version = 0;
 
-    state->last_new_coverage_time_ns = 0;
     state->covered_all_offset = covered_all_offset;
     state->covered_all_count = 0;
     state->covered_leaf_order_offset = covered_leaf_order_offset;
@@ -102,38 +99,18 @@ bool shared_state::load_shutdown() const {
     return shutdown.load(std::memory_order_acquire);
 }
 
-bool shared_state::try_enable_experiment_mode(std::uint64_t now_ns) {
-    pthread_rwlock_wrlock(&coverage_lock);
-
-    if (experiment_mode_enabled.load(std::memory_order_acquire)) {
-        pthread_rwlock_unlock(&coverage_lock);
-        return true;
+void shared_state::update_base_slice_unit_ns_if_greater(std::uint64_t candidate_value) {
+    std::uint64_t observed_value = base_slice_unit_ns.load(std::memory_order_acquire);
+    while (observed_value < candidate_value) {
+        if (base_slice_unit_ns.compare_exchange_weak(
+                observed_value,
+                candidate_value,
+                std::memory_order_acq_rel,
+                std::memory_order_acquire
+            )) {
+            return;
+        }
     }
-
-    const std::uint64_t quiet_window_ns =
-        base_slice_unit_ns.load(std::memory_order_acquire) * k_round_slice_count * k_quiet_round_count;
-    if (now_ns - last_new_coverage_time_ns <= quiet_window_ns) {
-        pthread_rwlock_unlock(&coverage_lock);
-        return false;
-    }
-
-    experiment_mode_enabled.store(true, std::memory_order_release);
-    pthread_rwlock_unlock(&coverage_lock);
-    return true;
-}
-
-bool shared_state::load_experiment_mode_enabled() const {
-    return experiment_mode_enabled.load(std::memory_order_acquire);
-}
-
-bool shared_state::try_double_base_slice_unit_ns(std::uint64_t observed_value) {
-    std::uint64_t expected = observed_value;
-    return base_slice_unit_ns.compare_exchange_strong(
-        expected,
-        observed_value * 2,
-        std::memory_order_acq_rel,
-        std::memory_order_acquire
-    );
 }
 
 std::uint64_t shared_state::load_base_slice_unit_ns() const {
@@ -229,14 +206,12 @@ std::uint64_t shared_state::load_covered_all_count() const {
     return count;
 }
 
-bool shared_state::mark_covered_all_and_append_leaf(
+void shared_state::mark_covered_all_and_append_leaf(
     const std::vector<std::uint32_t>& covered_all_ids,
-    const std::vector<std::uint32_t>& covered_leaf_ids,
-    std::uint64_t now_ns
+    const std::vector<std::uint32_t>& covered_leaf_ids
 ) {
     pthread_rwlock_wrlock(&coverage_lock);
 
-    bool any_new_cover = false;
     std::uint8_t* covered_all_bytes_ptr =
         reinterpret_cast<std::uint8_t*>(reinterpret_cast<char*>(this) + covered_all_offset);
     std::uint32_t* covered_leaf_order_ptr =
@@ -252,7 +227,6 @@ bool shared_state::mark_covered_all_and_append_leaf(
 
         covered_leaf_order_ptr[covered_leaf_count] = leaf_id;
         covered_leaf_count += 1;
-        any_new_cover = true;
     }
 
     for (std::uint32_t covered_all_id : covered_all_ids) {
@@ -265,12 +239,7 @@ bool shared_state::mark_covered_all_and_append_leaf(
 
         covered_all_bytes_ptr[byte_index] |= bit_mask;
         covered_all_count += 1;
-        any_new_cover = true;
     }
 
-    if (any_new_cover) {
-        last_new_coverage_time_ns = now_ns;
-    }
     pthread_rwlock_unlock(&coverage_lock);
-    return any_new_cover;
 }

@@ -17,8 +17,7 @@ self_iterate_task::self_iterate_task(
       self_iterate_count(self_iterate_count_ref) {}
 
 self_iterate_run_result self_iterate_task::run(
-    std::uint64_t time_limit_ns,
-    bool& need_larger_time_slice_unit
+    std::uint64_t time_limit_ns
 ) {
     self_iterate_run_result run_result {};
     std::vector<double> generated_input_buffer(
@@ -47,9 +46,6 @@ self_iterate_run_result self_iterate_task::run(
         run_result.elapsed_ns += optimizer_result.elapsed_ns;
         run_result.self_iterate_count_delta += 1;
         self_iterate_count += 1;
-        if (optimizer_result.elapsed_ns > time_limit_ns) {
-            need_larger_time_slice_unit = true;
-        }
     }
 
     return run_result;

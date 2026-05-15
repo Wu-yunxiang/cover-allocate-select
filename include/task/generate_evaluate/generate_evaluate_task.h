@@ -31,10 +31,11 @@ public:
         std::uint32_t process_id
     );
 
-    generate_run_result run(std::uint64_t time_limit_ns, bool& need_larger_time_slice_unit);
+    generate_run_result run(std::uint64_t time_limit_ns);
     collection_phase_state load_collection_phase_state() const;
     bool collection_phase_completed() const;
     void finish_shared_collection();
+    void update_uncovered_target_thresholds(const std::vector<double>& leaf_thresholds_by_slot);
     void rebuild_collection_by_thresholds(const std::vector<double>& leaf_thresholds_by_slot);
     void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_leaf_ids);
     void consume_pending_top1_changes(std::vector<head_changed_target>& out_changes);

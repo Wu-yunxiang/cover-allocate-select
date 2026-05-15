@@ -2,7 +2,6 @@
 
 #include "instrumentation/instrumentation_state.h"
 #include "process/components/optimizer/optimizer.h"
-#include "shared/shared_state.h"
 #include "task/guided_iterate/decision_selector.h"
 
 #include <cstdint>
@@ -12,8 +11,10 @@ class generate_evaluate_task;
 
 struct guided_iterate_run_result {
     bool no_selectable_target = false;
+    bool next_round_base_slice_unit_update_requested = false;
     std::uint64_t elapsed_ns = 0;
     std::uint64_t guided_iterate_count_delta = 0;
+    std::uint64_t requested_next_round_base_slice_unit_ns = 0;
 };
 
 class guided_iterate_task {
@@ -35,10 +36,8 @@ public:
     double compute_comparison_value(
         const std::vector<selector_snapshot_entry>& selector_snapshot
     );
-    void enter_experiment_mode();
     guided_iterate_run_result run(
         std::uint64_t time_limit_ns,
-        bool& need_larger_time_slice_unit,
         std::vector<std::uint64_t>& round_best_target_count_by_slot,
         const std::vector<std::uint32_t>& round_newly_covered_leaf_ids
     );
@@ -48,5 +47,5 @@ private:
     optimizer& optimizer_instance;
     decision_selector decision_selector_instance;
     std::uint64_t& guided_iterate_count;
-    bool experiment_mode_entered = false;
+    std::uint64_t local_max_optimizer_elapsed_ns = 0;
 };

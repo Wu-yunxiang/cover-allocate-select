@@ -75,6 +75,7 @@ void single_target_initial_input_priority::clear() {
 }
 
 void single_target_initial_input_priority::compact_by_threshold(double threshold) {
+    const initial_input_candidate best_candidate = heap.front();
     std::size_t write_index = 0;
     for (std::size_t read_index = 0; read_index < heap.size(); ++read_index) {
         if (heap[read_index].score <= threshold) {
@@ -88,8 +89,21 @@ void single_target_initial_input_priority::compact_by_threshold(double threshold
         decrement_ref_count(heap[read_index].input_slot);
     }
 
+    if (write_index == 0) {
+        heap[0] = best_candidate;
+        write_index = 1;
+    }
+
     heap.resize(write_index);
     heapify();
+}
+
+void single_target_initial_input_priority::shrink_to_size(std::size_t target_size) {
+    while (heap.size() > target_size) {
+        const initial_input_candidate removed_candidate = heap.back();
+        heap.pop_back();
+        decrement_ref_count(removed_candidate.input_slot);
+    }
 }
 
 std::size_t single_target_initial_input_priority::copy_all_scores(double* output_score_buffer) const {
@@ -301,10 +315,24 @@ void initial_input_priorities::compact_uncovered_targets_by_thresholds() {
     for (std::uint32_t target_id : current_uncovered_target_ids) {
         const std::uint32_t target_slot = target_slot_by_target_id[target_id];
         single_target_initial_input_priority& priority = priorities_by_target_slot[target_slot];
-        const bool had_head_before = priority.size() != 0;
         priority.compact_by_threshold(target_thresholds_by_slot[target_slot]);
-        if (had_head_before && priority.size() == 0) {
-            set_pending_top1_change(target_id, 0.0, k_invalid_pending_top1_change_slot);
+    }
+    collection_phase_completed = true;
+}
+
+void initial_input_priorities::shrink_uncovered_target_queues_after_collection_if_needed() {
+    if (!collection_phase_completed) {
+        return;
+    }
+
+    const std::size_t capacity_limit =
+        static_cast<std::size_t>(k_generate_capacity_limit_after_collection);
+    const std::size_t shrink_target_size = capacity_limit / 2;
+    for (std::uint32_t target_id : current_uncovered_target_ids) {
+        const std::uint32_t target_slot = target_slot_by_target_id[target_id];
+        single_target_initial_input_priority& priority = priorities_by_target_slot[target_slot];
+        if (priority.size() > capacity_limit) {
+            priority.shrink_to_size(shrink_target_size);
         }
     }
 }

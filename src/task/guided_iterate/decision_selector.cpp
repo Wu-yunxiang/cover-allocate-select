@@ -39,21 +39,15 @@ bool decision_selector::select_target_input(
     std::uint32_t& target_id,
     std::uint32_t& optimal_target_id,
     double* output_input_buffer,
-    double& output_score,
-    bool pure_random_selection
+    double& output_score
 ) {
-    if (!pure_random_selection) {
-        if(priority_heap.empty()){
-            return false;
-        }
-        optimal_target_id = priority_heap.front().data->target_id;
+
+    if(priority_heap.empty() || current_uncovered_leaf_ids.empty()){
+        return false;
     }
+    optimal_target_id = priority_heap.front().data->target_id;
 
-    if (pure_random_selection || (engine() & 1ULL) == 0) {
-        if (current_uncovered_leaf_ids.empty()) {
-            return false;
-        }
-
+    if ((engine() & 1ULL) == 0) {
         std::uniform_int_distribution<std::size_t> distribution(
             0,
             current_uncovered_leaf_ids.size() - 1
@@ -105,8 +99,7 @@ void decision_selector::apply_top1_changes(
 
 void decision_selector::update_after_iteration(
     std::uint32_t target_id,
-    double progress_ratio,
-    bool count_failure
+    double progress_ratio
 ) {
     const std::uint32_t target_slot = leaf_slot_by_node_id[target_id];
 
@@ -115,9 +108,8 @@ void decision_selector::update_after_iteration(
         data.pending_progress_ratio_sum_delta += progress_ratio;
         data.pending_sample_count_delta += 1;
     }
-    if (count_failure) {
-        data.pending_failure_count_delta += 1;
-    }
+
+    data.pending_failure_count_delta += 1;
 
     if (data.initial_input_values == nullptr) {
         return;
@@ -237,14 +229,14 @@ double decision_selector::compute_priority_value(const target_data& data) const 
         return 0.0;
     }
 
-    if (data.top1_score <= 0.0) {
-        return std::numeric_limits<double>::infinity();
-    }
-
     const std::uint64_t sample_count =
         data.sample_count_base + data.pending_sample_count_delta;
     if (sample_count == 0) {
-        return 0.0;
+        return std::numeric_limits<double>::infinity();
+    }
+
+    if (data.top1_score <= 0.0) {
+        return std::numeric_limits<double>::infinity();
     }
 
     const double progress_ratio =

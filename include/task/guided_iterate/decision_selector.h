@@ -29,15 +29,10 @@ public:
         std::uint32_t& target_id,
         std::uint32_t& optimal_target_id,
         double* output_input_buffer,
-        double& output_score,
-        bool pure_random_selection
+        double& output_score
     );
     void apply_top1_changes(const std::vector<head_changed_target>& head_changed_targets);
-    void update_after_iteration(
-        std::uint32_t target_id,
-        double progress_ratio,
-        bool count_failure
-    );
+    void update_after_iteration(std::uint32_t target_id, double progress_ratio);
     void export_selector_snapshot(std::vector<selector_snapshot_entry>& out_snapshot) const;
     void restore_selector_snapshot(const std::vector<selector_snapshot_entry>& selector_snapshot);
     double compute_comparison_value(

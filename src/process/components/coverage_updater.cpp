@@ -10,15 +10,14 @@ coverage_updater::coverage_updater(
     : shared(shared_ref),
       round_newly_covered_leaf_ids(round_newly_covered_leaf_ids_ref) {}
 
-void coverage_updater::update_new_coverage(std::uint64_t now_ns) {
+void coverage_updater::update_new_coverage() {
     if (g_function_execution_state.newly_covered_node_ids.empty()) {
         return;
     }
 
     shared.mark_covered_all_and_append_leaf(
         g_function_execution_state.newly_covered_node_ids,
-        g_function_execution_state.newly_covered_leaf_ids,
-        now_ns
+        g_function_execution_state.newly_covered_leaf_ids
     );
 
     g_instrumentation_runtime.mark_covered_nodes(

@@ -56,19 +56,13 @@ double guided_iterate_task::compute_comparison_value(
     return decision_selector_instance.compute_comparison_value(selector_snapshot);
 }
 
-void guided_iterate_task::enter_experiment_mode() {
-    experiment_mode_entered = true;
-}
-
 guided_iterate_run_result guided_iterate_task::run(
     std::uint64_t time_limit_ns,
-    bool& need_larger_time_slice_unit,
     std::vector<std::uint64_t>& round_best_target_count_by_slot,
     const std::vector<std::uint32_t>& round_newly_covered_leaf_ids
 ) {
     guided_iterate_run_result run_result {};
     std::vector<double> selected_input_buffer(optimizer_instance.load_parameter_count(), 0.0);
-    const bool pure_random_selection = !experiment_mode_entered;
     std::size_t handled_newly_covered_leaf_count = round_newly_covered_leaf_ids.size();
 
     while (run_result.elapsed_ns < time_limit_ns) {
@@ -80,19 +74,16 @@ guided_iterate_run_result guided_iterate_task::run(
             target_id,
             optimal_target_id,
             selected_input_buffer.data(),
-            current_score,
-            pure_random_selection
+            current_score
         );
         if (!popped) {
             run_result.no_selectable_target = true;
             return run_result;
         }
 
-        if (!pure_random_selection) {
-            const std::uint32_t optimal_target_slot =
-                g_instrumentation_static.leaf_slot_by_node_id[optimal_target_id];
-            round_best_target_count_by_slot[optimal_target_slot] += 1;
-        }
+        const std::uint32_t optimal_target_slot =
+            g_instrumentation_static.leaf_slot_by_node_id[optimal_target_id];
+        round_best_target_count_by_slot[optimal_target_slot] += 1;
 
         const optimization_result optimizer_result = optimizer_instance.run(
             target_id,
@@ -114,15 +105,17 @@ guided_iterate_run_result guided_iterate_task::run(
             target_id,
             current_score > 0.0
                 ? (current_score - effective_best_score) / current_score
-                : -1.0,
-            experiment_mode_entered && !optimizer_result.succeeded
+                : -1.0
         );
 
         run_result.elapsed_ns += optimizer_result.elapsed_ns;
         run_result.guided_iterate_count_delta += 1;
         guided_iterate_count += 1;
-        if (optimizer_result.elapsed_ns > time_limit_ns) {
-            need_larger_time_slice_unit = true;
+        if (optimizer_result.elapsed_ns > local_max_optimizer_elapsed_ns) {
+            local_max_optimizer_elapsed_ns = optimizer_result.elapsed_ns;
+            run_result.next_round_base_slice_unit_update_requested = true;
+            run_result.requested_next_round_base_slice_unit_ns =
+                local_max_optimizer_elapsed_ns;
         }
     }
 

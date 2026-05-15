@@ -48,6 +48,7 @@ public:
 
     void clear();
     void compact_by_threshold(double threshold);
+    void shrink_to_size(std::size_t target_size);
     std::size_t copy_all_scores(double* output_score_buffer) const;
 
 private:
@@ -80,6 +81,7 @@ public:
     bool pop_best_input(std::uint32_t target_id, double* output_input_buffer, double* output_score);
     void update_uncovered_target_thresholds(const std::vector<double>& target_thresholds_by_slot);
     void compact_uncovered_targets_by_thresholds();
+    void shrink_uncovered_target_queues_after_collection_if_needed();
     void copy_uncovered_target_scores(
         const std::vector<double*>& output_score_buffers_for_uncovered_targets,
         std::vector<std::size_t>& copied_score_counts
@@ -100,4 +102,5 @@ private:
     std::vector<double> target_thresholds_by_slot;
     std::vector<pending_head_changed_target> pending_top1_changes;
     std::vector<std::uint32_t> pending_top1_change_index_by_target_slot;
+    bool collection_phase_completed = false;
 };

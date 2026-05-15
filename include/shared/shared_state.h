@@ -27,12 +27,7 @@ struct shared_state {
     // 全局停机标志。true 表示所有进程应尽快结束运行。
     std::atomic<bool> shutdown {false};
 
-    // 是否已进入实验模式。
-    // 这个标志本身用原子读写；切换条件与覆盖相关状态一起由 coverage_lock 保护。
-    std::atomic<bool> experiment_mode_enabled {false};
-
     // 基础时间片单位，单位为纳秒。
-    // 读取直接走原子；放大时通过 compare_exchange 保证只在观察值未变化时成功。
     std::atomic<std::uint64_t> base_slice_unit_ns {0};
 
     // 保护 current_plan 和 plan_version。
@@ -47,9 +42,6 @@ struct shared_state {
 
     // 保护覆盖相关共享状态及其尾部数组。
     pthread_rwlock_t coverage_lock {};
-
-    // 最近一次出现任何新覆盖的时间，单位为纳秒。
-    std::uint64_t last_new_coverage_time_ns = 0;
 
     // covered_all_bits 在整块共享内存中的起始字节偏移。
     // covered_all_bits 按字节打包保存所有需要覆盖目标的位状态：
@@ -93,14 +85,8 @@ struct shared_state {
     // 读取停机标志。
     bool load_shutdown() const;
 
-    // 若距离 last_new_coverage_time_ns 已静默足够久，则切换到实验模式。
-    bool try_enable_experiment_mode(std::uint64_t now_ns);
-
-    // 读取实验模式标志。
-    bool load_experiment_mode_enabled() const;
-
-    // 如果当前基础时间片仍等于 observed_value，则原子翻倍。
-    bool try_double_base_slice_unit_ns(std::uint64_t observed_value);
+    // 如果 candidate_value 大于当前基础时间片，则原子更新为该值。
+    void update_base_slice_unit_ns_if_greater(std::uint64_t candidate_value);
 
     // 读取基础时间片单位。
     std::uint64_t load_base_slice_unit_ns() const;
@@ -136,10 +122,9 @@ struct shared_state {
     // 一次提交本轮新覆盖。
     // covered_all_ids 和 covered_leaf_ids 中的 id 都使用原节点编号。
     // 当前实现依赖 covered_leaf_ids 内部不重复，并且 leaf_id 与 covered_all_bits 使用同一套编号空间。
-    bool mark_covered_all_and_append_leaf(
+    void mark_covered_all_and_append_leaf(
         const std::vector<std::uint32_t>& covered_all_ids,
-        const std::vector<std::uint32_t>& covered_leaf_ids,
-        std::uint64_t now_ns
+        const std::vector<std::uint32_t>& covered_leaf_ids
     );
 };
 

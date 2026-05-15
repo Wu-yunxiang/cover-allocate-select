@@ -78,8 +78,9 @@ protected:
     std::vector<std::uint32_t> round_newly_covered_leaf_ids;
 
     // Flags
-    bool need_larger_time_slice_unit = false;
-    bool force_large_thresholds_next_round = false;
+    bool next_round_base_slice_unit_update_requested = false;
+    std::uint64_t requested_next_round_base_slice_unit_ns = 0;
+    bool handle_no_selectable_next_round = false;
 
     // Guided history
     std::vector<target_history_entry> current_uncovered_target_history;
@@ -106,7 +107,7 @@ private:
         const std::vector<selector_snapshot_entry>& selector_snapshot
     );
     void run_self_iterate_phase(std::uint64_t time_limit_ns);
-    void complete_pending_collection_rebuild_if_needed();
+    bool complete_pending_collection_rebuild_if_needed();
 
     bool pending_collection_rebuild_flag = false;
 };

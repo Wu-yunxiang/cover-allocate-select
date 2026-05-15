@@ -20,14 +20,6 @@ namespace {
 
 using steady_clock = std::chrono::steady_clock;
 
-std::uint64_t load_steady_time_ns() {
-    return static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            steady_clock::now().time_since_epoch()
-        ).count()
-    );
-}
-
 struct optimizer_stop_signal : public std::exception {
     const char* what() const noexcept override {
         return "optimizer stop";
@@ -65,7 +57,7 @@ sample_evaluation_result evaluate_target_sample(
 
     if (result.has_new_coverage) {
         const auto update_begin_time = steady_clock::now();
-        g_coverage_updater->update_new_coverage(load_steady_time_ns());
+        g_coverage_updater->update_new_coverage();
         const auto update_end_time = steady_clock::now();
         coverage_update_elapsed_ns += static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
