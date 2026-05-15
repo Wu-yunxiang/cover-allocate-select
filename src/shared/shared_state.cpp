@@ -44,7 +44,8 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
     shared_state* state = new (mapping) shared_state();
 
     state->shutdown.store(false, std::memory_order_release);
-    state->base_slice_unit_ns.store(k_initial_base_slice_unit_ns, std::memory_order_release);
+    state->base_slice_unit_ns = k_initial_base_slice_unit_ns;
+    state->base_slice_unit_never_updated = true;
 
     state->current_plan.slices[0] = k_initial_generate_slices;
     state->current_plan.slices[1] = k_initial_guided_slices;
@@ -61,6 +62,7 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
     pthread_rwlockattr_t attr;
     pthread_rwlockattr_init(&attr);
     pthread_rwlockattr_setpshared(&attr, PTHREAD_PROCESS_SHARED);
+    pthread_rwlock_init(&state->base_slice_unit_lock, &attr);
     pthread_rwlock_init(&state->plan_lock, &attr);
     pthread_rwlock_init(&state->coverage_lock, &attr);
     pthread_rwlock_init(&state->target_history_lock, &attr);
@@ -99,22 +101,20 @@ bool shared_state::load_shutdown() const {
     return shutdown.load(std::memory_order_acquire);
 }
 
-void shared_state::update_base_slice_unit_ns_if_greater(std::uint64_t candidate_value) {
-    std::uint64_t observed_value = base_slice_unit_ns.load(std::memory_order_acquire);
-    while (observed_value < candidate_value) {
-        if (base_slice_unit_ns.compare_exchange_weak(
-                observed_value,
-                candidate_value,
-                std::memory_order_acq_rel,
-                std::memory_order_acquire
-            )) {
-            return;
-        }
+void shared_state::update_base_slice_unit_ns(std::uint64_t candidate_value) {
+    pthread_rwlock_wrlock(&base_slice_unit_lock);
+    if (base_slice_unit_never_updated || base_slice_unit_ns < candidate_value) {
+        base_slice_unit_ns = candidate_value;
+        base_slice_unit_never_updated = false;
     }
+    pthread_rwlock_unlock(&base_slice_unit_lock);
 }
 
 std::uint64_t shared_state::load_base_slice_unit_ns() const {
-    return base_slice_unit_ns.load(std::memory_order_acquire);
+    pthread_rwlock_rdlock(const_cast<pthread_rwlock_t*>(&base_slice_unit_lock));
+    const std::uint64_t value = base_slice_unit_ns;
+    pthread_rwlock_unlock(const_cast<pthread_rwlock_t*>(&base_slice_unit_lock));
+    return value;
 }
 
 bool shared_state::refresh_plan_if_changed(std::uint64_t& local_version, allocation_plan& local_plan) const {

@@ -28,7 +28,9 @@ struct shared_state {
     std::atomic<bool> shutdown {false};
 
     // 基础时间片单位，单位为纳秒。
-    std::atomic<std::uint64_t> base_slice_unit_ns {0};
+    pthread_rwlock_t base_slice_unit_lock {};
+    std::uint64_t base_slice_unit_ns = 0;
+    bool base_slice_unit_never_updated = true;
 
     // 保护 current_plan 和 plan_version。
     pthread_rwlock_t plan_lock {};
@@ -85,8 +87,8 @@ struct shared_state {
     // 读取停机标志。
     bool load_shutdown() const;
 
-    // 如果 candidate_value 大于当前基础时间片，则原子更新为该值。
-    void update_base_slice_unit_ns_if_greater(std::uint64_t candidate_value);
+    // 如果 candidate_value 大于当前基础时间片或者该函数没被调用过，则进程安全地更新为该值。
+    void update_base_slice_unit_ns(std::uint64_t candidate_value);
 
     // 读取基础时间片单位。
     std::uint64_t load_base_slice_unit_ns() const;

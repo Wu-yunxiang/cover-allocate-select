@@ -107,7 +107,7 @@ run_round_result base_process::run_round(const run_round_request& request) {
     run_guided_phase(guided_time_limit_ns, request.mode, request.selector_snapshot);
     run_self_iterate_phase(self_iterate_time_limit_ns);
     if (next_round_base_slice_unit_update_requested) {
-        shared.update_base_slice_unit_ns_if_greater(requested_next_round_base_slice_unit_ns);
+        shared.update_base_slice_unit_ns(requested_next_round_base_slice_unit_ns);
     }
 
     if (request.mode == run_round_mode::normal) {
