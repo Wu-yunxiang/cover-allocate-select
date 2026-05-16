@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <random>
 #include <vector>
+#include <functional>
 
 struct self_iterate_run_result {
     std::uint64_t elapsed_ns = 0;
@@ -20,7 +21,11 @@ public:
         std::uint64_t& self_iterate_count_ref
     );
 
-    self_iterate_run_result run(std::uint64_t time_limit_ns);
+    self_iterate_run_result run(
+        std::uint64_t time_limit_ns,
+        std::uint64_t sync_segment_ns,
+        const std::function<void()>& sync_mid_run
+    );
 
 private:
     input_generator& generator;

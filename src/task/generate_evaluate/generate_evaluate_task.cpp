@@ -36,26 +36,17 @@ generate_evaluate_task::generate_evaluate_task(
 }
 
 generate_run_result generate_evaluate_task::run(
-    std::uint64_t time_limit_ns
+    std::uint64_t time_limit_ns,
+    std::uint64_t sync_segment_ns,
+    const std::function<void()>& sync_mid_run
 ) {
     generate_run_result run_result {};
-    const auto should_finalize_collection = [&]() {
-        if (collection_state != collection_phase_state::collecting_shared_scores) {
-            return false;
-        }
-
-        if (generated_count >= static_cast<std::uint64_t>(k_generate_collection_limit)) {
-            return true;
-        }
-
-        return generated_count * 2 > static_cast<std::uint64_t>(k_generate_collection_limit) &&
-               shared_generate_state.collection_stop_requested.load(std::memory_order_acquire);
-    };
-
     std::vector<double> generated_input_values(
         static_cast<std::size_t>(g_instrumentation_static.parameter_count),
         0.0
     );
+    std::size_t last_sync_segment_index = 0;
+
     while (run_result.elapsed_ns < time_limit_ns) {
         input_generator_instance.next_input(generated_input_values.data());
 
@@ -64,12 +55,25 @@ generate_run_result generate_evaluate_task::run(
         generated_count += 1;
         run_result.generated_input_count_delta += 1;
 
-        if (should_finalize_collection()) {
-            finish_shared_collection();
+        const std::size_t current_sync_segment_index = static_cast<std::size_t>(run_result.elapsed_ns / sync_segment_ns);
+        if (current_sync_segment_index > last_sync_segment_index) {
+            sync_mid_run();
+            last_sync_segment_index = current_sync_segment_index;
+        }
+
+        if (collection_state != collection_phase_state::collecting_shared_scores) {
+            continue;
+        }
+
+        if (generated_count >= static_cast<std::uint64_t>(k_generate_collection_limit) ||
+            (generated_count * 2 > static_cast<std::uint64_t>(k_generate_collection_limit) &&
+             shared_generate_state.collection_stop_requested.load(std::memory_order_acquire))) {
+            finish_shared_collection_if_collecting();
             run_result.collection_finished_this_round = true;
             return run_result;
         }
     }
+
     if (collection_state == collection_phase_state::collection_ready) {
         initial_input_priority_state.shrink_uncovered_target_queues_after_collection_if_needed();
     }
@@ -137,7 +141,7 @@ bool generate_evaluate_task::pop_best_input(
     return true;
 }
 
-void generate_evaluate_task::finish_shared_collection() {
+void generate_evaluate_task::finish_shared_collection_if_collecting() {
     if (collection_state != collection_phase_state::collecting_shared_scores) {
         return;
     }

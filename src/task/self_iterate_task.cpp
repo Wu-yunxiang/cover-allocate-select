@@ -17,13 +17,16 @@ self_iterate_task::self_iterate_task(
       self_iterate_count(self_iterate_count_ref) {}
 
 self_iterate_run_result self_iterate_task::run(
-    std::uint64_t time_limit_ns
+    std::uint64_t time_limit_ns,
+    std::uint64_t sync_segment_ns,
+    const std::function<void()>& sync_mid_run
 ) {
     self_iterate_run_result run_result {};
     std::vector<double> generated_input_buffer(
         optimizer_instance.load_parameter_count(),
         0.0
     );
+    std::size_t last_sync_segment_index = 0;
 
     while (run_result.elapsed_ns < time_limit_ns) {
         if (current_uncovered_leaf_ids.empty()) {
@@ -46,6 +49,12 @@ self_iterate_run_result self_iterate_task::run(
         run_result.elapsed_ns += optimizer_result.elapsed_ns;
         run_result.self_iterate_count_delta += 1;
         self_iterate_count += 1;
+
+        const std::size_t current_sync_segment_index = static_cast<std::size_t>(run_result.elapsed_ns / sync_segment_ns);
+        if (current_sync_segment_index > last_sync_segment_index) {
+            sync_mid_run();
+            last_sync_segment_index = current_sync_segment_index;
+        }
     }
 
     return run_result;

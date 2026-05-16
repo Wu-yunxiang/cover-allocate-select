@@ -58,12 +58,15 @@ double guided_iterate_task::compute_comparison_value(
 
 guided_iterate_run_result guided_iterate_task::run(
     std::uint64_t time_limit_ns,
+    std::uint64_t sync_segment_ns,
+    const std::function<void()>& sync_mid_run,
     std::vector<std::uint64_t>& round_best_target_count_by_slot,
     const std::vector<std::uint32_t>& round_newly_covered_leaf_ids
 ) {
     guided_iterate_run_result run_result {};
     std::vector<double> selected_input_buffer(optimizer_instance.load_parameter_count(), 0.0);
     std::size_t handled_newly_covered_leaf_count = round_newly_covered_leaf_ids.size();
+    std::size_t last_sync_segment_index = 0;
 
     while (run_result.elapsed_ns < time_limit_ns) {
         std::uint32_t target_id = 0;
@@ -89,6 +92,17 @@ guided_iterate_run_result guided_iterate_task::run(
             target_id,
             selected_input_buffer.data()
         );
+        
+        run_result.elapsed_ns += optimizer_result.elapsed_ns;
+        run_result.guided_iterate_count_delta += 1;
+        guided_iterate_count += 1;
+
+        const std::size_t current_sync_segment_index = static_cast<std::size_t>(run_result.elapsed_ns / sync_segment_ns);
+        if (current_sync_segment_index > last_sync_segment_index) {
+            sync_mid_run();
+            last_sync_segment_index = current_sync_segment_index;
+        }
+
         if (round_newly_covered_leaf_ids.size() > handled_newly_covered_leaf_count) {
             decision_selector_instance.remove_newly_covered_targets(
                 round_newly_covered_leaf_ids,
@@ -108,9 +122,6 @@ guided_iterate_run_result guided_iterate_task::run(
                 : -1.0
         );
 
-        run_result.elapsed_ns += optimizer_result.elapsed_ns;
-        run_result.guided_iterate_count_delta += 1;
-        guided_iterate_count += 1;
         if (optimizer_result.elapsed_ns > local_max_optimizer_elapsed_ns) {
             local_max_optimizer_elapsed_ns = optimizer_result.elapsed_ns;
             run_result.next_round_base_slice_unit_update_requested = true;

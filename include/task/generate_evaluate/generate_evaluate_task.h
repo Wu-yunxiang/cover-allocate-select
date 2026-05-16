@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <functional>
 
 enum class collection_phase_state {
     collecting_shared_scores,
@@ -31,10 +32,14 @@ public:
         std::uint32_t process_id
     );
 
-    generate_run_result run(std::uint64_t time_limit_ns);
+    generate_run_result run(
+        std::uint64_t time_limit_ns,
+        std::uint64_t sync_segment_ns,
+        const std::function<void()>& sync_mid_run
+    );
     collection_phase_state load_collection_phase_state() const;
     bool collection_phase_completed() const;
-    void finish_shared_collection();
+    void finish_shared_collection_if_collecting();
     void update_uncovered_target_thresholds(const std::vector<double>& leaf_thresholds_by_slot);
     void rebuild_collection_by_thresholds(const std::vector<double>& leaf_thresholds_by_slot);
     void update_covered_targets(const std::vector<std::uint32_t>& newly_covered_leaf_ids);

@@ -10,6 +10,12 @@
 #include <cstdint>
 #include <cstdio>
 
+namespace {
+
+constexpr std::uint64_t k_run_round_sync_segment_count = 100;
+
+}
+
 base_process::base_process(
     shared_state& shared_state_ref,
     generate_evaluate_shared_state& shared_generate_state_ref,
@@ -63,32 +69,38 @@ base_process::base_process(
 }
 
 void base_process::sync_round_covered_state() {
-    round_newly_covered_leaf_ids.clear();
+    std::vector<std::uint32_t> synced_newly_covered_leaf_ids;
+
     shared.load_newly_covered_leaf_ids_since(
         last_seen_covered_leaf_count,
-        round_newly_covered_leaf_ids
+        synced_newly_covered_leaf_ids
     );
+
+    if(synced_newly_covered_leaf_ids.empty()) {
+        return;
+    }
+
+    round_newly_covered_leaf_ids.insert(
+        round_newly_covered_leaf_ids.end(),
+        synced_newly_covered_leaf_ids.begin(),
+        synced_newly_covered_leaf_ids.end()
+    );
+
     g_instrumentation_runtime.mark_covered_leaf_paths(
-        round_newly_covered_leaf_ids,
+        synced_newly_covered_leaf_ids,
         g_instrumentation_static
     );
     g_instrumentation_runtime.erase_covered_leaves(
-        round_newly_covered_leaf_ids,
+        synced_newly_covered_leaf_ids,
         g_instrumentation_static
     );
-    last_seen_covered_leaf_count += static_cast<std::uint64_t>(round_newly_covered_leaf_ids.size());
+    last_seen_covered_leaf_count += static_cast<std::uint64_t>(synced_newly_covered_leaf_ids.size());
 }
 
 run_round_result base_process::run_round(const run_round_request& request) {
-    if (request.mode != run_round_mode::comparison_second) {
-        sync_round_covered_state();
-    }
-    const std::size_t covered_target_count_before_round = round_newly_covered_leaf_ids.size();
-
     leaf_threshold_state.generate_slice_ratio = request.plan.slices[0];
     leaf_threshold_state.guided_slice_ratio = request.plan.slices[1];
 
-    base_slice_unit_ns = shared.load_base_slice_unit_ns();
     const std::uint64_t generate_time_limit_ns =
         base_slice_unit_ns * static_cast<std::uint64_t>(request.plan.slices[0]);
     std::uint64_t guided_time_limit_ns =
@@ -116,8 +128,7 @@ run_round_result base_process::run_round(const run_round_request& request) {
 
     return run_round_result {
         !next_round_base_slice_unit_update_requested &&
-            !handle_no_selectable_next_round &&
-            round_newly_covered_leaf_ids.size() == covered_target_count_before_round,
+            !handle_no_selectable_next_round,
         guided_iterate_task_runner->compute_comparison_value(request.selector_snapshot)
     };
 }
@@ -160,7 +171,15 @@ void base_process::run_generate_phase(
         );
     }
 
-    const generate_run_result run_result = generate_evaluate_task_runner->run(time_limit_ns);
+    const generate_run_result run_result = generate_evaluate_task_runner->run(
+        time_limit_ns, 
+        total_plan_slice_count * base_slice_unit_ns / k_run_round_sync_segment_count,
+        [this]() {
+            sync_round_covered_state();
+        }
+    );
+    generate_evaluate_task_runner->update_covered_targets(round_newly_covered_leaf_ids);
+
     leaf_threshold_state.generate_elapsed_ns = run_result.elapsed_ns;
     leaf_threshold_state.generated_input_count = run_result.generated_input_count_delta;
     if (run_result.collection_finished_this_round) {
@@ -201,6 +220,10 @@ void base_process::run_guided_phase(
 
     const guided_iterate_run_result run_result = guided_iterate_task_runner->run(
         time_limit_ns,
+        total_plan_slice_count * base_slice_unit_ns / k_run_round_sync_segment_count,
+        [this]() {
+            sync_round_covered_state();
+        },
         leaf_threshold_state.best_target_count_by_slot,
         round_newly_covered_leaf_ids
     );
@@ -222,7 +245,13 @@ void base_process::run_guided_phase(
 }
 
 void base_process::run_self_iterate_phase(std::uint64_t time_limit_ns) {
-    self_iterate_task_runner->run(time_limit_ns);
+    self_iterate_task_runner->run(
+        time_limit_ns,
+        total_plan_slice_count * base_slice_unit_ns / k_run_round_sync_segment_count,
+        [this]() {
+            sync_round_covered_state();
+        }
+    );
 }
 
 bool base_process::process(
@@ -230,6 +259,7 @@ bool base_process::process(
     std::uint64_t target_covered_node_count
 ) {
     shared.refresh_plan_if_changed(local_plan_version, process_allocation_plan);
+    total_plan_slice_count = process_allocation_plan.slices[0] + process_allocation_plan.slices[1] + process_allocation_plan.slices[2];
     const std::vector<selector_snapshot_entry> empty_selector_snapshot(
         static_cast<std::size_t>(g_instrumentation_static.leaf_count)
     );
@@ -241,6 +271,9 @@ bool base_process::process(
             return true;
         }
 
+        round_newly_covered_leaf_ids.clear();
+        sync_round_covered_state();
+        base_slice_unit_ns = shared.load_base_slice_unit_ns();
         run_round(
             run_round_request {
                 run_round_mode::normal,
@@ -255,9 +288,10 @@ bool base_process::process(
             ).count()
         );
         if (now_ns > process_deadline_ns) {
-            return false;
+            break;
         }
     }
 
+    generate_evaluate_task_runner->finish_shared_collection_if_collecting();
     return false;
 }

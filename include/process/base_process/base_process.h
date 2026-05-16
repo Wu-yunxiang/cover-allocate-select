@@ -57,6 +57,7 @@ public:
 
 protected:
     run_round_result run_round(const run_round_request& request);
+    void sync_round_covered_state();
 
     // Shared state
     shared_state& shared;
@@ -95,7 +96,6 @@ protected:
     std::uint64_t base_slice_unit_ns = 0;
 
 private:
-    void sync_round_covered_state();
     void update_leaf_thresholds_for_round();
     void run_generate_phase(
         std::uint64_t time_limit_ns,
@@ -110,4 +110,5 @@ private:
     bool complete_pending_collection_rebuild_if_needed();
 
     bool pending_collection_rebuild_flag = false;
+    std::uint64_t total_plan_slice_count = 0;
 };

@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <vector>
+#include <functional>
 
 class generate_evaluate_task;
 
@@ -38,6 +39,8 @@ public:
     );
     guided_iterate_run_result run(
         std::uint64_t time_limit_ns,
+        std::uint64_t sync_segment_ns,
+        const std::function<void()>& sync_mid_run,
         std::vector<std::uint64_t>& round_best_target_count_by_slot,
         const std::vector<std::uint32_t>& round_newly_covered_leaf_ids
     );

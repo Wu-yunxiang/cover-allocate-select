@@ -14,6 +14,10 @@ bool worker_process::process(
     while (!shared.load_shutdown() &&
            !g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty()) {
         shared.refresh_plan_if_changed(local_plan_version, process_allocation_plan);
+        
+        round_newly_covered_leaf_ids.clear();
+        sync_round_covered_state();
+        base_slice_unit_ns = shared.load_base_slice_unit_ns();
         run_round(
             run_round_request {
                 run_round_mode::normal,

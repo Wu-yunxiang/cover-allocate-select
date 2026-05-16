@@ -132,6 +132,11 @@ bool allocation_experiment_process::process(
                 return true;
             }
 
+            round_newly_covered_leaf_ids.clear();
+            sync_round_covered_state();
+            const std::size_t covered_target_count_before_round = round_newly_covered_leaf_ids.size();
+            base_slice_unit_ns = shared.load_base_slice_unit_ns();
+
             guided_iterate_task_runner->export_selector_snapshot(selector_snapshot);
             const run_round_result current_result = run_round(
                 run_round_request {
@@ -140,7 +145,7 @@ bool allocation_experiment_process::process(
                     selector_snapshot
                 }
             );
-            if (!current_result.comparable) {
+            if (!current_result.comparable || covered_target_count_before_round < round_newly_covered_leaf_ids.size()) {
                 continue;
             }
 
@@ -151,7 +156,7 @@ bool allocation_experiment_process::process(
                     selector_snapshot
                 }
             );
-            if (!candidate_result.comparable) {
+            if (!candidate_result.comparable || covered_target_count_before_round < round_newly_covered_leaf_ids.size()) {
                 continue;
             }
 
