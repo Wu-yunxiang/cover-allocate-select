@@ -30,7 +30,7 @@
 
 namespace {
 
-constexpr std::uint64_t k_default_base_seed = 1;
+constexpr std::uint64_t k_default_base_seed = 42;
 
 void print_usage(const char* program_name) {
     std::fprintf(
