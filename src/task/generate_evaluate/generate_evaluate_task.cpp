@@ -14,7 +14,9 @@ generate_evaluate_task::generate_evaluate_task(
     generate_evaluate_shared_state& shared_generate_state_ref,
     input_generator& input_generator_ref,
     std::uint64_t& generated_count_ref,
-    std::uint32_t process_id
+    std::uint32_t process_id,
+    std::uint64_t target_covered_node_count,
+    process_output_buffer& output_buffer_ref
 )
     : shared_generate_state(shared_generate_state_ref),
       input_generator_instance(input_generator_ref),
@@ -29,7 +31,9 @@ generate_evaluate_task::generate_evaluate_task(
           static_cast<std::size_t>(g_instrumentation_static.leaf_count),
           0
       ),
-      local_process_id(process_id) {
+      local_process_id(process_id),
+      target_covered_node_count(target_covered_node_count),
+      output_buffer(output_buffer_ref) {
     g_GE_mark_state.initialize(
         static_cast<std::uint32_t>(g_instrumentation_static.node_count)
     );
@@ -48,6 +52,10 @@ generate_run_result generate_evaluate_task::run(
     std::size_t last_sync_segment_index = 0;
 
     while (run_result.elapsed_ns < time_limit_ns) {
+        if (g_instrumentation_runtime.covered_node_count >= target_covered_node_count) {
+            return run_result;
+        }
+
         input_generator_instance.next_input(generated_input_values.data());
 
         const std::uint64_t input_elapsed_ns = run_input(generated_input_values.data());
@@ -258,6 +266,12 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
             end_time - begin_time
         ).count()
     );
-    g_coverage_updater->update_new_coverage();
+    const std::uint32_t new_global_covered_count = g_coverage_updater->update_new_coverage();
+    if (new_global_covered_count > 0) {
+        output_buffer.append_inputs_for_coverage(
+            new_global_covered_count,
+            input_values
+        );
+    }
     return elapsed_ns;
 }

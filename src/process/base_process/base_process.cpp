@@ -8,11 +8,32 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
+
+#include <unistd.h>
 
 namespace {
 
 constexpr std::uint64_t k_run_round_sync_segment_count = 100;
+
+bool write_all(int fd, const void* buffer, std::size_t buffer_size) {
+    const char* current = static_cast<const char*>(buffer);
+    std::size_t remaining_size = buffer_size;
+    while (remaining_size > 0) {
+        const ssize_t written_size = write(fd, current, remaining_size);
+        if (written_size < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return false;
+        }
+        current += static_cast<std::size_t>(written_size);
+        remaining_size -= static_cast<std::size_t>(written_size);
+    }
+    return true;
+}
 
 }
 
@@ -20,13 +41,22 @@ base_process::base_process(
     shared_state& shared_state_ref,
     generate_evaluate_shared_state& shared_generate_state_ref,
     std::uint64_t process_seed,
-    std::uint32_t process_id
+    std::uint32_t process_id,
+    std::uint64_t process_deadline_ns,
+    std::uint64_t target_covered_node_count
 )
       : shared(shared_state_ref),
       shared_generate(shared_generate_state_ref),
       process_id(process_id),
+      process_deadline_ns(process_deadline_ns),
+      target_covered_node_count(target_covered_node_count),
+      output_buffer(
+          static_cast<std::size_t>(g_instrumentation_static.parameter_count),
+          g_instrumentation_static.node_count
+      ),
       optimizer_instance(
-          static_cast<std::size_t>(g_instrumentation_static.parameter_count)
+          static_cast<std::size_t>(g_instrumentation_static.parameter_count),
+          output_buffer
       ),
       leaf_threshold_state(
           shared_generate,
@@ -53,19 +83,53 @@ base_process::base_process(
         shared_generate,
         *generator,
         local_counters.generated_count,
-        process_id
+        process_id,
+        target_covered_node_count,
+        output_buffer
     );
     guided_iterate_task_runner = std::make_unique<guided_iterate_task>(
         *generate_evaluate_task_runner,
         optimizer_instance,
-        local_counters.guided_iterate_count
+        local_counters.guided_iterate_count,
+        target_covered_node_count
     );
     self_iterate_task_runner = std::make_unique<self_iterate_task>(
         *generator,
         optimizer_instance,
-        local_counters.self_iterate_count
+        local_counters.self_iterate_count,
+        target_covered_node_count
     );
     g_coverage_updater = new coverage_updater(shared, round_newly_covered_leaf_ids);
+}
+
+void base_process::write_result_output_payload_to_fd(int fd) const {
+    std::string payload;
+    output_buffer.serialize_to_bytes(payload);
+    (void)write_all(fd, payload.data(), payload.size());
+}
+
+void base_process::append_local_process_output_to(
+    std::string& merged_inputs_for_coverage_output,
+    std::string& merged_no_selectable_events_output
+) const {
+    output_buffer.append_to(
+        merged_inputs_for_coverage_output,
+        merged_no_selectable_events_output
+    );
+}
+
+bool base_process::append_result_output_payload_from_bytes(
+    const char* payload,
+    std::size_t payload_size,
+    std::string& merged_inputs_for_coverage_output,
+    std::string& merged_no_selectable_events_output
+) {
+    return process_output_buffer::append_deserialized_payload(
+        payload,
+        payload_size,
+        merged_inputs_for_coverage_output,
+        merged_no_selectable_events_output
+    );
 }
 
 void base_process::sync_round_covered_state() {
@@ -98,6 +162,7 @@ void base_process::sync_round_covered_state() {
 }
 
 run_round_result base_process::run_round(const run_round_request& request) {
+    run_round_count += 1;
     leaf_threshold_state.generate_slice_ratio = request.plan.slices[0];
     leaf_threshold_state.guided_slice_ratio = request.plan.slices[1];
 
@@ -148,10 +213,7 @@ bool base_process::complete_pending_collection_rebuild_if_needed() {
 
 void base_process::update_leaf_thresholds_for_round() {
     if (handle_no_selectable_next_round) {
-        std::fprintf(
-            stderr,
-            "[guided_iterate_task] had no selectable target, filling percentile * 2\n"
-        );
+        output_buffer.append_no_selectable_event(process_id, run_round_count);
     }
 
     leaf_threshold_state.update_current_uncovered_leaf_thresholds(handle_no_selectable_next_round);
@@ -254,10 +316,7 @@ void base_process::run_self_iterate_phase(std::uint64_t time_limit_ns) {
     );
 }
 
-bool base_process::process(
-    std::uint64_t process_deadline_ns,
-    std::uint64_t target_covered_node_count
-) {
+bool base_process::process() {
     shared.refresh_plan_if_changed(local_plan_version, process_allocation_plan);
     total_plan_slice_count = process_allocation_plan.slices[0] + process_allocation_plan.slices[1] + process_allocation_plan.slices[2];
     const std::vector<selector_snapshot_entry> empty_selector_snapshot(

@@ -36,6 +36,7 @@ struct instrumentation_runtime_state {
     std::vector<uncovered_leaves> uncovered_leaves_by_node;
 
     std::vector<std::uint8_t> covered_node_flags;
+    std::uint64_t covered_node_count = 0;
 
     void mark_covered_nodes(const std::vector<std::uint32_t>& node_ids);
     void mark_covered_leaf_paths(

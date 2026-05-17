@@ -90,7 +90,6 @@ add_custom_command(
             -load-pass-plugin "$<TARGET_FILE:insert_cover>"
             -passes=insert-cover
             -funcname=${TARGET_FUNCTION_NAME}
-            -meta-output=${INSTRUMENTATION_RESULT_PATH}
             "${TARGET_BC}"
             -o "${TARGET_INSTRUMENTED_BC}"
     COMMAND ${CLANG_BIN} -fPIC -c "${TARGET_INSTRUMENTED_BC}" -o "${TARGET_INSTRUMENTED_OBJ}"

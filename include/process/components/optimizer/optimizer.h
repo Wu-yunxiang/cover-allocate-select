@@ -1,5 +1,7 @@
 #pragma once
 
+#include "process/components/process_output_buffer.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <random>
@@ -12,7 +14,10 @@ struct optimization_result {
 
 class optimizer {
 public:
-    explicit optimizer(std::size_t parameter_count_in);
+    explicit optimizer(
+        std::size_t parameter_count_in,
+        process_output_buffer& output_buffer_ref
+    );
 
     optimization_result run(
         std::uint32_t target_id,
@@ -25,6 +30,7 @@ public:
 
 private:
     std::size_t parameter_count = 0;
+    process_output_buffer& output_buffer;
     std::mt19937_64 engine;
     bool engine_initialized = false;
 };

@@ -124,7 +124,7 @@ struct shared_state {
     // 一次提交本轮新覆盖。
     // covered_all_ids 和 covered_leaf_ids 中的 id 都使用原节点编号。
     // 当前实现依赖 covered_leaf_ids 内部不重复，并且 leaf_id 与 covered_all_bits 使用同一套编号空间。
-    void mark_covered_all_and_append_leaf(
+    std::uint32_t mark_covered_all_and_append_leaf(
         const std::vector<std::uint32_t>& covered_all_ids,
         const std::vector<std::uint32_t>& covered_leaf_ids
     );

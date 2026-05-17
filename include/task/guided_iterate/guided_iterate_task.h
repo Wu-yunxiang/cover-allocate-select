@@ -23,7 +23,8 @@ public:
     guided_iterate_task(
         generate_evaluate_task& generate_evaluate_task_ref,
         optimizer& optimizer_ref,
-        std::uint64_t& guided_iterate_count_ref
+        std::uint64_t& guided_iterate_count_ref,
+        std::uint64_t target_covered_node_count
     );
 
     void prepare_for_run(
@@ -51,4 +52,5 @@ private:
     decision_selector decision_selector_instance;
     std::uint64_t& guided_iterate_count;
     std::uint64_t local_max_optimizer_elapsed_ns = 0;
+    std::uint64_t target_covered_node_count = 0;
 };

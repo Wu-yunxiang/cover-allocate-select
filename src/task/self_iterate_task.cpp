@@ -8,13 +8,15 @@
 self_iterate_task::self_iterate_task(
     input_generator& generator_ref,
     optimizer& optimizer_ref,
-    std::uint64_t& self_iterate_count_ref
+    std::uint64_t& self_iterate_count_ref,
+    std::uint64_t target_covered_node_count
 )
     : generator(generator_ref),
       optimizer_instance(optimizer_ref),
       current_uncovered_leaf_ids(g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids),
       engine(g_seed_generator->next_seed()),
-      self_iterate_count(self_iterate_count_ref) {}
+      self_iterate_count(self_iterate_count_ref),
+      target_covered_node_count(target_covered_node_count) {}
 
 self_iterate_run_result self_iterate_task::run(
     std::uint64_t time_limit_ns,
@@ -29,6 +31,10 @@ self_iterate_run_result self_iterate_task::run(
     std::size_t last_sync_segment_index = 0;
 
     while (run_result.elapsed_ns < time_limit_ns) {
+        if (g_instrumentation_runtime.covered_node_count >= target_covered_node_count) {
+            return run_result;
+        }
+
         if (current_uncovered_leaf_ids.empty()) {
             return run_result;
         }

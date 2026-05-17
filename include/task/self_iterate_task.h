@@ -18,7 +18,8 @@ public:
     self_iterate_task(
         input_generator& generator_ref,
         optimizer& optimizer_ref,
-        std::uint64_t& self_iterate_count_ref
+        std::uint64_t& self_iterate_count_ref,
+        std::uint64_t target_covered_node_count
     );
 
     self_iterate_run_result run(
@@ -33,4 +34,5 @@ private:
     const std::vector<std::uint32_t>& current_uncovered_leaf_ids;
     std::mt19937_64 engine;
     std::uint64_t& self_iterate_count;
+    std::uint64_t target_covered_node_count = 0;
 };

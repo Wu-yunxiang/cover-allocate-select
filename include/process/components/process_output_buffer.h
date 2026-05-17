@@ -1,0 +1,37 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+class process_output_buffer {
+public:
+    static constexpr std::size_t k_expected_no_selectable_event_count = 10;
+
+    process_output_buffer(std::size_t parameter_count, std::uint64_t node_count);
+
+    void append_inputs_for_coverage(
+        std::uint32_t new_global_covered_count,
+        const double* input_values
+    );
+    void append_no_selectable_event(
+        std::uint32_t process_id,
+        std::uint64_t run_round_count
+    );
+    void append_to(
+        std::string& merged_inputs_for_coverage_output,
+        std::string& merged_no_selectable_events_output
+    ) const;
+    void serialize_to_bytes(std::string& out_payload) const;
+    static bool append_deserialized_payload(
+        const char* payload,
+        std::size_t payload_size,
+        std::string& merged_inputs_for_coverage_output,
+        std::string& merged_no_selectable_events_output
+    );
+
+private:
+    std::size_t parameter_count = 0;
+    std::string inputs_for_coverage_output;
+    std::string no_selectable_events_output;
+};

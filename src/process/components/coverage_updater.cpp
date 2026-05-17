@@ -10,12 +10,13 @@ coverage_updater::coverage_updater(
     : shared(shared_ref),
       round_newly_covered_leaf_ids(round_newly_covered_leaf_ids_ref) {}
 
-void coverage_updater::update_new_coverage() {
+std::uint32_t coverage_updater::update_new_coverage() {
     if (g_function_execution_state.newly_covered_node_ids.empty()) {
-        return;
+        return 0;
     }
 
-    shared.mark_covered_all_and_append_leaf(
+    const std::uint32_t new_global_covered_count =
+        shared.mark_covered_all_and_append_leaf(
         g_function_execution_state.newly_covered_node_ids,
         g_function_execution_state.newly_covered_leaf_ids
     );
@@ -32,4 +33,5 @@ void coverage_updater::update_new_coverage() {
         g_function_execution_state.newly_covered_leaf_ids.begin(),
         g_function_execution_state.newly_covered_leaf_ids.end()
     );
+    return new_global_covered_count;
 }

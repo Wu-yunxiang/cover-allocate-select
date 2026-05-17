@@ -1,4 +1,5 @@
 #include "instrumentation/insert_module/cmp_encoding.h"
+#include "utils/output_paths.h"
 
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/BasicBlock.h"
@@ -37,13 +38,6 @@ cl::opt<std::string> funcname(
     "funcname",
     cl::desc("Specify the target function name"),
     cl::value_desc("funcname")
-);
-
-cl::opt<std::string> meta_output(
-    "meta-output",
-    cl::desc("Specify instrumentation metadata output path"),
-    cl::init("output/instrumentation_result.txt"),
-    cl::value_desc("path")
 );
 
 constexpr std::int32_t k_root_parent = -1;
@@ -176,9 +170,9 @@ void write_metadata_file(
     std::int32_t branch_count,
     const std::vector<std::pair<std::uint32_t, std::uint32_t>>& edges
 ) {
-    create_parent_directory_for_output(meta_output);
+    create_parent_directory_for_output(k_instrumentation_result_path);
 
-    std::ofstream output(meta_output);
+    std::ofstream output(k_instrumentation_result_path);
     if (!output.is_open()) {
         report_fatal_error("failed to open metadata output file");
     }

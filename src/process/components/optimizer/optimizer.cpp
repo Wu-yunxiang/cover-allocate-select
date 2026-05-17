@@ -36,7 +36,8 @@ struct sample_evaluation_result {
 sample_evaluation_result evaluate_target_sample(
     std::uint32_t target_leaf_id,
     const std::vector<double>& candidate_input,
-    std::uint64_t& coverage_update_elapsed_ns
+    std::uint64_t& coverage_update_elapsed_ns,
+    process_output_buffer& output_buffer
 ) {
     sample_evaluation_result result {};
     result.score =
@@ -57,7 +58,14 @@ sample_evaluation_result evaluate_target_sample(
 
     if (result.has_new_coverage) {
         const auto update_begin_time = steady_clock::now();
-        g_coverage_updater->update_new_coverage();
+        const std::uint32_t new_global_covered_count =
+            g_coverage_updater->update_new_coverage();
+        if (new_global_covered_count > 0) {
+            output_buffer.append_inputs_for_coverage(
+                new_global_covered_count,
+                candidate_input.data()
+            );
+        }
         const auto update_end_time = steady_clock::now();
         coverage_update_elapsed_ns += static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -73,9 +81,11 @@ sample_evaluation_result evaluate_target_sample(
 }  // namespace
 
 optimizer::optimizer(
-    std::size_t parameter_count_in
+    std::size_t parameter_count_in,
+    process_output_buffer& output_buffer_ref
 )
-    : parameter_count(parameter_count_in) {}
+    : parameter_count(parameter_count_in),
+      output_buffer(output_buffer_ref) {}
 
 optimization_result optimizer::run(
     std::uint32_t target_id,
@@ -108,7 +118,8 @@ optimization_result optimizer::run(
             const sample_evaluation_result sample_result = evaluate_target_sample(
                 target_id,
                 candidate_input,
-                coverage_update_elapsed_ns
+                coverage_update_elapsed_ns,
+                output_buffer
             );
 
             if (best_score < 0.0 || sample_result.score < best_score) {

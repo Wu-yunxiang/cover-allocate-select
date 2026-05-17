@@ -8,7 +8,8 @@
 guided_iterate_task::guided_iterate_task(
     generate_evaluate_task& generate_evaluate_task_ref,
     optimizer& optimizer_ref,
-    std::uint64_t& guided_iterate_count_ref
+    std::uint64_t& guided_iterate_count_ref,
+    std::uint64_t target_covered_node_count
 )
     : generate_evaluate_task_instance(generate_evaluate_task_ref),
       optimizer_instance(optimizer_ref),
@@ -17,7 +18,8 @@ guided_iterate_task::guided_iterate_task(
           g_instrumentation_static.leaf_slot_by_node_id,
           g_instrumentation_static.leaf_node_ids
       ),
-      guided_iterate_count(guided_iterate_count_ref) {}
+      guided_iterate_count(guided_iterate_count_ref),
+      target_covered_node_count(target_covered_node_count) {}
 
 void guided_iterate_task::prepare_for_run(
     const std::vector<std::uint32_t>& newly_covered_leaf_ids,
@@ -69,6 +71,10 @@ guided_iterate_run_result guided_iterate_task::run(
     std::size_t last_sync_segment_index = 0;
 
     while (run_result.elapsed_ns < time_limit_ns) {
+        if (g_instrumentation_runtime.covered_node_count >= target_covered_node_count) {
+            return run_result;
+        }
+
         std::uint32_t target_id = 0;
         std::uint32_t optimal_target_id = 0;
         double current_score = 0.0;

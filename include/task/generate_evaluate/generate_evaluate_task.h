@@ -3,6 +3,7 @@
 #include "instrumentation/instrumentation_state.h"
 #include "process/components/coverage_updater.h"
 #include "process/components/input_generator.h"
+#include "process/components/process_output_buffer.h"
 #include "shared/generate_evaluate_shared_state.h"
 #include "task/generate_evaluate/initial_input_priority.h"
 
@@ -29,7 +30,9 @@ public:
         generate_evaluate_shared_state& shared_generate_state_ref,
         input_generator& input_generator_ref,
         std::uint64_t& generated_count_ref,
-        std::uint32_t process_id
+        std::uint32_t process_id,
+        std::uint64_t target_covered_node_count,
+        process_output_buffer& output_buffer_ref
     );
 
     generate_run_result run(
@@ -65,4 +68,6 @@ private:
 
     collection_phase_state collection_state = collection_phase_state::collecting_shared_scores;
     std::uint32_t local_process_id = 0;
+    std::uint64_t target_covered_node_count = 0;
+    process_output_buffer& output_buffer;
 };

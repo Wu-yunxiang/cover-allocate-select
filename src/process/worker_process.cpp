@@ -1,10 +1,7 @@
 #include "process/worker_process.h"
 
-bool worker_process::process(
-    std::uint64_t process_deadline_ns,
-    std::uint64_t target_covered_node_count
-) {
-    if (!base_process::process(process_deadline_ns, target_covered_node_count)) {
+bool worker_process::process() {
+    if (!base_process::process()) {
         return true;
     }
 

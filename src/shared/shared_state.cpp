@@ -206,7 +206,7 @@ std::uint64_t shared_state::load_covered_all_count() const {
     return count;
 }
 
-void shared_state::mark_covered_all_and_append_leaf(
+std::uint32_t shared_state::mark_covered_all_and_append_leaf(
     const std::vector<std::uint32_t>& covered_all_ids,
     const std::vector<std::uint32_t>& covered_leaf_ids
 ) {
@@ -229,6 +229,8 @@ void shared_state::mark_covered_all_and_append_leaf(
         covered_leaf_count += 1;
     }
 
+    std::uint32_t new_global_covered_count = 0;
+
     for (std::uint32_t covered_all_id : covered_all_ids) {
         const std::size_t bit_index = static_cast<std::size_t>(covered_all_id);
         const std::size_t byte_index = static_cast<std::size_t>(bit_index / 8);
@@ -239,7 +241,9 @@ void shared_state::mark_covered_all_and_append_leaf(
 
         covered_all_bytes_ptr[byte_index] |= bit_mask;
         covered_all_count += 1;
+        new_global_covered_count += 1;
     }
 
     pthread_rwlock_unlock(&coverage_lock);
+    return new_global_covered_count;
 }

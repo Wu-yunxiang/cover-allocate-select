@@ -5,6 +5,7 @@
 #include "process/components/coverage_updater.h"
 #include "process/components/input_generator.h"
 #include "process/components/optimizer/optimizer.h"
+#include "process/components/process_output_buffer.h"
 #include "shared/generate_evaluate_shared_state.h"
 #include "shared/shared_state.h"
 #include "task/generate_evaluate/generate_evaluate_task.h"
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <string>
 #include <vector>
 
 extern "C" void __function_under_cover_entry(const double* input_values);
@@ -47,12 +49,22 @@ public:
         shared_state& shared_state_ref,
         generate_evaluate_shared_state& shared_generate_state_ref,
         std::uint64_t process_seed,
-        std::uint32_t process_id
-    );
-    virtual ~base_process() = default;
-    virtual bool process(
+        std::uint32_t process_id,
         std::uint64_t process_deadline_ns,
         std::uint64_t target_covered_node_count
+    );
+    virtual ~base_process() = default;
+    virtual bool process();
+    void write_result_output_payload_to_fd(int fd) const;
+    void append_local_process_output_to(
+        std::string& merged_inputs_for_coverage_output,
+        std::string& merged_no_selectable_events_output
+    ) const;
+    static bool append_result_output_payload_from_bytes(
+        const char* payload,
+        std::size_t payload_size,
+        std::string& merged_inputs_for_coverage_output,
+        std::string& merged_no_selectable_events_output
     );
 
 protected:
@@ -65,9 +77,13 @@ protected:
 
     // Process context
     std::uint32_t process_id = 0;
+    std::uint64_t process_deadline_ns = 0;
+    std::uint64_t target_covered_node_count = 0;
     local_task_counters local_counters;
+    std::uint64_t run_round_count = 0;
 
     // Execution components
+    process_output_buffer output_buffer;
     std::unique_ptr<input_generator> generator;
     optimizer optimizer_instance;
     std::unique_ptr<generate_evaluate_task> generate_evaluate_task_runner;
