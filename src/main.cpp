@@ -128,6 +128,65 @@ bool write_text_file(const char* path, std::string_view content) {
     return static_cast<bool>(output);
 }
 
+void append_shifted_inputs_for_coverage_output(
+    std::string_view process_inputs_for_coverage_output,
+    std::uint64_t process_start_ns,
+    std::string& merged_inputs_for_coverage_output
+) {
+    constexpr std::string_view k_trigger_time_prefix = "trigger_time_ns=";
+    constexpr std::string_view k_trigger_elapsed_prefix = "trigger_elapsed_ns=";
+
+    std::size_t current_offset = 0;
+    while (current_offset < process_inputs_for_coverage_output.size()) {
+        const std::size_t line_end = process_inputs_for_coverage_output.find('\n', current_offset);
+        const std::size_t line_size =
+            line_end == std::string_view::npos
+                ? process_inputs_for_coverage_output.size() - current_offset
+                : line_end - current_offset;
+        const std::string_view line =
+            process_inputs_for_coverage_output.substr(current_offset, line_size);
+
+        if (line.rfind(k_trigger_time_prefix, 0) == 0) {
+            const std::size_t value_begin = k_trigger_time_prefix.size();
+            const std::size_t value_end = line.find(' ', value_begin);
+            if (value_end != std::string_view::npos) {
+                const std::string_view raw_time_text =
+                    line.substr(value_begin, value_end - value_begin);
+                try {
+                    const std::uint64_t trigger_time_ns =
+                        static_cast<std::uint64_t>(std::stoull(std::string(raw_time_text)));
+                    const std::uint64_t trigger_elapsed_ns =
+                        trigger_time_ns > process_start_ns
+                            ? trigger_time_ns - process_start_ns
+                            : 0;
+                    merged_inputs_for_coverage_output.append(k_trigger_elapsed_prefix);
+                    merged_inputs_for_coverage_output.append(
+                        std::to_string(trigger_elapsed_ns)
+                    );
+                    merged_inputs_for_coverage_output.append(
+                        line.substr(value_end)
+                    );
+                    merged_inputs_for_coverage_output.push_back('\n');
+                } catch (const std::exception&) {
+                    merged_inputs_for_coverage_output.append(line);
+                    merged_inputs_for_coverage_output.push_back('\n');
+                }
+            } else {
+                merged_inputs_for_coverage_output.append(line);
+                merged_inputs_for_coverage_output.push_back('\n');
+            }
+        } else {
+            merged_inputs_for_coverage_output.append(line);
+            merged_inputs_for_coverage_output.push_back('\n');
+        }
+
+        if (line_end == std::string_view::npos) {
+            break;
+        }
+        current_offset = line_end + 1;
+    }
+}
+
 bool prepare_output_directory() {
     std::error_code error_code;
     std::filesystem::create_directories(
@@ -523,8 +582,10 @@ int main(int argc, char** argv) {
         merged_inputs_for_coverage_output.append("=== process_id=");
         merged_inputs_for_coverage_output.append(std::to_string(process_id));
         merged_inputs_for_coverage_output.append(" begin ===\n");
-        merged_inputs_for_coverage_output.append(
-            inputs_for_coverage_output_by_process[process_id]
+        append_shifted_inputs_for_coverage_output(
+            inputs_for_coverage_output_by_process[process_id],
+            process_start_ns,
+            merged_inputs_for_coverage_output
         );
         merged_inputs_for_coverage_output.append("=== process_id=");
         merged_inputs_for_coverage_output.append(std::to_string(process_id));
