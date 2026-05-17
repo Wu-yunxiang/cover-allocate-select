@@ -4,6 +4,11 @@
 #include <cstdint>
 #include <string>
 
+enum class effective_input_source {
+    generator,
+    optimizer,
+};
+
 class process_output_buffer {
 public:
     static constexpr std::size_t k_expected_no_selectable_event_count = 10;
@@ -11,6 +16,7 @@ public:
     process_output_buffer(std::size_t parameter_count, std::uint64_t node_count);
 
     void append_inputs_for_coverage(
+        effective_input_source source,
         std::uint32_t new_global_covered_count,
         const double* input_values
     );

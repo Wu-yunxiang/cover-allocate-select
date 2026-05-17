@@ -520,9 +520,15 @@ int main(int argc, char** argv) {
     std::string merged_inputs_for_coverage_output;
     std::string merged_no_selectable_events_output;
     for (std::uint32_t process_id = 0; process_id < actual_total_process_count; ++process_id) {
+        merged_inputs_for_coverage_output.append("=== process_id=");
+        merged_inputs_for_coverage_output.append(std::to_string(process_id));
+        merged_inputs_for_coverage_output.append(" begin ===\n");
         merged_inputs_for_coverage_output.append(
             inputs_for_coverage_output_by_process[process_id]
         );
+        merged_inputs_for_coverage_output.append("=== process_id=");
+        merged_inputs_for_coverage_output.append(std::to_string(process_id));
+        merged_inputs_for_coverage_output.append(" end ===\n");
         merged_no_selectable_events_output.append(
             no_selectable_events_output_by_process[process_id]
         );

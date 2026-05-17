@@ -37,7 +37,8 @@ sample_evaluation_result evaluate_target_sample(
     std::uint32_t target_leaf_id,
     const std::vector<double>& candidate_input,
     std::uint64_t& coverage_update_elapsed_ns,
-    process_output_buffer& output_buffer
+    process_output_buffer& output_buffer,
+    effective_input_source source
 ) {
     sample_evaluation_result result {};
     result.score =
@@ -62,6 +63,7 @@ sample_evaluation_result evaluate_target_sample(
             g_coverage_updater->update_new_coverage();
         if (new_global_covered_count > 0) {
             output_buffer.append_inputs_for_coverage(
+                source,
                 new_global_covered_count,
                 candidate_input.data()
             );
@@ -100,6 +102,7 @@ optimization_result optimizer::run(
     const auto run_begin_time = steady_clock::now();
     std::uint64_t coverage_update_elapsed_ns = 0;
     double best_score = -1.0;
+    std::size_t objective_call_count = 0;
 
     optimizer_kernel::optimizer_options default_options =
         optimizer_kernel::make_default_optimizer_options(parameter_count);
@@ -115,11 +118,15 @@ optimization_result optimizer::run(
 
     const optimizer_kernel::objective_function objective =
         [&](const std::vector<double>& candidate_input) {
+            objective_call_count += 1;
             const sample_evaluation_result sample_result = evaluate_target_sample(
                 target_id,
                 candidate_input,
                 coverage_update_elapsed_ns,
-                output_buffer
+                output_buffer,
+                objective_call_count == 1
+                    ? effective_input_source::generator
+                    : effective_input_source::optimizer
             );
 
             if (best_score < 0.0 || sample_result.score < best_score) {

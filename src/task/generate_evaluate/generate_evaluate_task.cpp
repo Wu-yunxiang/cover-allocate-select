@@ -269,6 +269,7 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
     const std::uint32_t new_global_covered_count = g_coverage_updater->update_new_coverage();
     if (new_global_covered_count > 0) {
         output_buffer.append_inputs_for_coverage(
+            effective_input_source::generator,
             new_global_covered_count,
             input_values
         );

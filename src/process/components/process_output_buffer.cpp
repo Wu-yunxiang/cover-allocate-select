@@ -1,17 +1,25 @@
 #include "process/components/process_output_buffer.h"
 
+#include <chrono>
 #include <cstring>
 #include <string_view>
 
 namespace {
 
-constexpr std::string_view k_inputs_for_coverage_prefix =
-    "new_global_covered_count=";
-constexpr std::string_view k_inputs_for_coverage_middle = " input=";
+constexpr std::string_view k_inputs_for_coverage_time_prefix =
+    "trigger_time_ns=";
+constexpr std::string_view k_inputs_for_coverage_source_prefix =
+    " source=";
+constexpr std::string_view k_inputs_for_coverage_count_prefix =
+    " new_global_covered_count=";
+constexpr std::string_view k_inputs_for_coverage_input_prefix = " input=";
 constexpr char k_inputs_for_coverage_suffix = '\n';
 constexpr std::string_view k_no_selectable_prefix = "process_id=";
 constexpr std::string_view k_no_selectable_middle = " run_round_count=";
 constexpr char k_no_selectable_suffix = '\n';
+
+constexpr std::string_view k_generator_source_name = "generator";
+constexpr std::string_view k_optimizer_source_name = "optimizer";
 
 void append_u64_bytes(std::string& output, std::uint64_t value) {
     output.append(
@@ -34,6 +42,12 @@ bool read_u64_bytes(
     return true;
 }
 
+std::string_view load_effective_input_source_name(effective_input_source source) {
+    return source == effective_input_source::generator
+               ? k_generator_source_name
+               : k_optimizer_source_name;
+}
+
 }  // namespace
 
 process_output_buffer::process_output_buffer(
@@ -42,8 +56,11 @@ process_output_buffer::process_output_buffer(
 )
     : parameter_count(parameter_count) {
     const std::size_t inputs_for_coverage_template_length =
-        k_inputs_for_coverage_prefix.size() +
-        k_inputs_for_coverage_middle.size() +
+        k_inputs_for_coverage_time_prefix.size() +
+        k_inputs_for_coverage_source_prefix.size() +
+        k_optimizer_source_name.size() +
+        k_inputs_for_coverage_count_prefix.size() +
+        k_inputs_for_coverage_input_prefix.size() +
         (parameter_count > 0 ? parameter_count - 1 : 0) + 1;
     const std::size_t no_selectable_template_length =
         k_no_selectable_prefix.size() +
@@ -58,12 +75,22 @@ process_output_buffer::process_output_buffer(
 }
 
 void process_output_buffer::append_inputs_for_coverage(
+    effective_input_source source,
     std::uint32_t new_global_covered_count,
     const double* input_values
 ) {
-    inputs_for_coverage_output.append(k_inputs_for_coverage_prefix);
+    const std::uint64_t now_ns = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()
+        ).count()
+    );
+    inputs_for_coverage_output.append(k_inputs_for_coverage_time_prefix);
+    inputs_for_coverage_output.append(std::to_string(now_ns));
+    inputs_for_coverage_output.append(k_inputs_for_coverage_source_prefix);
+    inputs_for_coverage_output.append(load_effective_input_source_name(source));
+    inputs_for_coverage_output.append(k_inputs_for_coverage_count_prefix);
     inputs_for_coverage_output.append(std::to_string(new_global_covered_count));
-    inputs_for_coverage_output.append(k_inputs_for_coverage_middle);
+    inputs_for_coverage_output.append(k_inputs_for_coverage_input_prefix);
     for (std::size_t parameter_index = 0; parameter_index < parameter_count; ++parameter_index) {
         if (parameter_index > 0) {
             inputs_for_coverage_output.push_back(',');
