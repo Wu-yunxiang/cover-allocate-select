@@ -6,11 +6,11 @@
 #include "shared/generate_evaluate_shared_state.h"
 #include "shared/shared_state.h"
 #include "utils/output_paths.h"
+#include "utils/time_utils.h"
 
 #include <algorithm>
 #include <array>
 #include <cerrno>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -110,14 +110,6 @@ struct worker_pipe_state {
     bool child_reaped = false;
     std::string raw_payload;
 };
-
-std::uint64_t load_now_ns() {
-    return static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()
-        ).count()
-    );
-}
 
 bool write_text_file(const char* path, std::string_view content) {
     std::ofstream output(path, std::ios::trunc);
@@ -309,7 +301,7 @@ int main(int argc, char** argv) {
             static_cast<std::uint32_t>(g_instrumentation_static.leaf_count)
         );
 
-    const std::uint64_t process_start_ns = load_now_ns();
+    const std::uint64_t process_start_ns = steady_clock_now_ns();
     const std::uint64_t process_deadline_ns = process_start_ns + g_project_time_limit_ns;
     const double clamped_coverage_ratio = std::clamp(g_target_coverage_ratio, 0.0, 1.0);
     const std::uint64_t target_covered_node_count = static_cast<std::uint64_t>(std::ceil(
@@ -411,7 +403,7 @@ int main(int argc, char** argv) {
         exit_code = 1;
     }
 
-    const std::uint64_t search_end_ns = load_now_ns();
+    const std::uint64_t search_end_ns = steady_clock_now_ns();
     shared->request_shutdown();
 
     std::size_t remaining_open_pipe_count = worker_pipe_states.size();

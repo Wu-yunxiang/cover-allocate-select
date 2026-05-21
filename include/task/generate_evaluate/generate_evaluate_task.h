@@ -31,6 +31,7 @@ public:
         input_generator& input_generator_ref,
         std::uint64_t& generated_count_ref,
         std::uint32_t process_id,
+        std::uint64_t process_deadline_ns,
         std::uint64_t target_covered_node_count,
         process_output_buffer& output_buffer_ref
     );
@@ -68,6 +69,7 @@ private:
 
     collection_phase_state collection_state = collection_phase_state::collecting_shared_scores;
     std::uint32_t local_process_id = 0;
+    std::uint64_t process_deadline_ns = 0;
     std::uint64_t target_covered_node_count = 0;
     process_output_buffer& output_buffer;
 };

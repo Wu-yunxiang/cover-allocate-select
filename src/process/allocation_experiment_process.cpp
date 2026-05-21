@@ -1,7 +1,9 @@
 #include "process/allocation_experiment_process.h"
 
+#include "utils/process_deadline_exceeded_error.h"
+#include "utils/time_utils.h"
+
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -18,14 +20,6 @@ enum class experiment_direction {
     generate_heavier,
     guided_heavier,
 };
-
-std::uint64_t load_now_ns() {
-    return static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()
-        ).count()
-    );
-}
 
 experiment_direction reverse_direction(experiment_direction direction) {
     return direction == experiment_direction::generate_heavier
@@ -123,8 +117,7 @@ bool allocation_experiment_process::process() {
 
         while (true) {
             if (g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty() ||
-                shared.load_covered_all_count() >= target_covered_node_count ||
-                load_now_ns() >= process_deadline_ns) {
+                shared.load_covered_all_count() >= target_covered_node_count) {
                 shared.request_shutdown();
                 return true;
             }
@@ -135,24 +128,36 @@ bool allocation_experiment_process::process() {
             base_slice_unit_ns = shared.load_base_slice_unit_ns();
 
             guided_iterate_task_runner->export_selector_snapshot(selector_snapshot);
-            const run_round_result current_result = run_round(
-                run_round_request {
-                    run_round_mode::comparison_first,
-                    process_allocation_plan,
-                    selector_snapshot
-                }
-            );
+            run_round_result current_result {};
+            try {
+                current_result = run_round(
+                    run_round_request {
+                        run_round_mode::comparison_first,
+                        process_allocation_plan,
+                        selector_snapshot
+                    }
+                );
+            } catch (const process_deadline_exceeded_error&) {
+                shared.request_shutdown();
+                return true;
+            }
             if (!current_result.comparable || covered_target_count_before_round < round_newly_covered_leaf_ids.size()) {
                 continue;
             }
 
-            const run_round_result candidate_result = run_round(
-                run_round_request {
-                    run_round_mode::comparison_second,
-                    candidate_plan,
-                    selector_snapshot
-                }
-            );
+            run_round_result candidate_result {};
+            try {
+                candidate_result = run_round(
+                    run_round_request {
+                        run_round_mode::comparison_second,
+                        candidate_plan,
+                        selector_snapshot
+                    }
+                );
+            } catch (const process_deadline_exceeded_error&) {
+                shared.request_shutdown();
+                return true;
+            }
             if (!candidate_result.comparable || covered_target_count_before_round < round_newly_covered_leaf_ids.size()) {
                 continue;
             }

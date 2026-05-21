@@ -1,11 +1,12 @@
 #include "process/base_process/base_process.h"
 
 #include "instrumentation/function_execution_state.h"
+#include "utils/process_deadline_exceeded_error.h"
 #include "utils/seed_generator.h"
+#include "utils/time_utils.h"
 
 #include <algorithm>
 #include <cassert>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cerrno>
@@ -56,7 +57,8 @@ base_process::base_process(
       ),
       optimizer_instance(
           static_cast<std::size_t>(g_instrumentation_static.parameter_count),
-          output_buffer
+          output_buffer,
+          process_deadline_ns
       ),
       leaf_threshold_state(
           shared_generate,
@@ -84,6 +86,7 @@ base_process::base_process(
         *generator,
         local_counters.generated_count,
         process_id,
+        process_deadline_ns,
         target_covered_node_count,
         output_buffer
     );
@@ -317,6 +320,9 @@ void base_process::run_self_iterate_phase(std::uint64_t time_limit_ns) {
 }
 
 bool base_process::process() {
+    process_start_time_ns = steady_clock_now_ns();
+    output_buffer.set_trigger_time_origin_ns(process_start_time_ns);
+
     shared.refresh_plan_if_changed(local_plan_version, process_allocation_plan);
     total_plan_slice_count = process_allocation_plan.slices[0] + process_allocation_plan.slices[1] + process_allocation_plan.slices[2];
     const std::vector<selector_snapshot_entry> empty_selector_snapshot(
@@ -333,22 +339,18 @@ bool base_process::process() {
         round_newly_covered_leaf_ids.clear();
         sync_round_covered_state();
         base_slice_unit_ns = shared.load_base_slice_unit_ns();
-        run_round(
-            run_round_request {
-                run_round_mode::normal,
-                process_allocation_plan,
-                empty_selector_snapshot
-            }
-        );
-
-        const std::uint64_t now_ns = static_cast<std::uint64_t>(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(
-                std::chrono::steady_clock::now().time_since_epoch()
-            ).count()
-        );
-        if (now_ns > process_deadline_ns) {
+        try {
+            run_round(
+                run_round_request {
+                    run_round_mode::normal,
+                    process_allocation_plan,
+                    empty_selector_snapshot
+                }
+            );
+        } catch (const process_deadline_exceeded_error&) {
             break;
         }
+
     }
 
     generate_evaluate_task_runner->finish_shared_collection_if_collecting();

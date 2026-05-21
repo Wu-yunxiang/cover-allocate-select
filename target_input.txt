@@ -1,2 +1,2 @@
-/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_pow/foo.c
-foo_raw
+/home/wuyunxiang/cover-allocate-select/new_benchs/traffic_light_ctrl/foo.c
+traffic_light_ctrl_local

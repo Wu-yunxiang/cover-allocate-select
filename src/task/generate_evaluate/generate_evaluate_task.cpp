@@ -3,10 +3,11 @@
 #include "instrumentation/function_execution_state.h"
 #include "instrumentation/insert_module/pen_runtime.h"
 #include "task/generate_evaluate/GE_mark_state.h"
+#include "utils/process_deadline_exceeded_error.h"
+#include "utils/time_utils.h"
 
 #include <algorithm>
 #include <cassert>
-#include <chrono>
 
 extern "C" void __function_under_cover_entry(const double* input_values);
 
@@ -15,6 +16,7 @@ generate_evaluate_task::generate_evaluate_task(
     input_generator& input_generator_ref,
     std::uint64_t& generated_count_ref,
     std::uint32_t process_id,
+    std::uint64_t process_deadline_ns,
     std::uint64_t target_covered_node_count,
     process_output_buffer& output_buffer_ref
 )
@@ -32,6 +34,7 @@ generate_evaluate_task::generate_evaluate_task(
           0
       ),
       local_process_id(process_id),
+      process_deadline_ns(process_deadline_ns),
       target_covered_node_count(target_covered_node_count),
       output_buffer(output_buffer_ref) {
     g_GE_mark_state.initialize(
@@ -232,7 +235,7 @@ void generate_evaluate_task::rebuild_collection_by_thresholds(
 }
 
 std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
-    const auto begin_time = std::chrono::steady_clock::now();
+    const auto begin_time = steady_clock_type::now();
     g_sample_execution_mode = sample_execution_mode::generate_scoring;
     g_function_execution_state.clear();
     g_GE_mark_state.clear();
@@ -260,12 +263,8 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
         initial_input_priority_state.push(scored_leaf_ids, scores);
     }
 
-    const auto end_time = std::chrono::steady_clock::now();
-    const std::uint64_t elapsed_ns = static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            end_time - begin_time
-        ).count()
-    );
+    const auto end_time = steady_clock_type::now();
+    const std::uint64_t elapsed_ns = steady_clock_elapsed_ns(begin_time, end_time);
     const std::uint32_t new_global_covered_count = g_coverage_updater->update_new_coverage();
     if (new_global_covered_count > 0) {
         output_buffer.append_inputs_for_coverage(
@@ -273,6 +272,10 @@ std::uint64_t generate_evaluate_task::run_input(const double* input_values) {
             new_global_covered_count,
             input_values
         );
+    }
+    const std::uint64_t end_time_ns = steady_clock_time_point_ns(end_time);
+    if (end_time_ns > process_deadline_ns) {
+        throw process_deadline_exceeded_error {};
     }
     return elapsed_ns;
 }

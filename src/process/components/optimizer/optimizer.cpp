@@ -6,9 +6,10 @@
 #include "process/components/coverage_updater.h"
 #include "process/components/optimizer/kernel/basinhopping.h"
 #include "process/components/optimizer/kernel/options.h"
+#include "utils/process_deadline_exceeded_error.h"
 #include "utils/seed_generator.h"
+#include "utils/time_utils.h"
 
-#include <chrono>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -18,27 +19,28 @@ extern "C" void __function_under_cover_entry(const double* input_values);
 
 namespace {
 
-using steady_clock = std::chrono::steady_clock;
-
 struct optimizer_stop_signal : public std::exception {
     const char* what() const noexcept override {
         return "optimizer stop";
     }
 };
 
-struct sample_evaluation_result {
-    double score = 0.0;
-    bool target_covered = false;
-    bool has_new_coverage = false;
-    bool all_covered = false;
-};
+}  // namespace
 
-sample_evaluation_result evaluate_target_sample(
+optimizer::optimizer(
+    std::size_t parameter_count_in,
+    process_output_buffer& output_buffer_ref,
+    std::uint64_t process_deadline_ns
+)
+    : parameter_count(parameter_count_in),
+      output_buffer(output_buffer_ref),
+      process_deadline_ns(process_deadline_ns) {}
+
+optimizer::sample_evaluation_result optimizer::evaluate_target_sample(
     std::uint32_t target_leaf_id,
     const std::vector<double>& candidate_input,
     std::uint64_t& coverage_update_elapsed_ns,
-    process_output_buffer& output_buffer,
-    effective_input_source source
+    std::size_t objective_call_count
 ) {
     sample_evaluation_result result {};
     result.score =
@@ -57,37 +59,33 @@ sample_evaluation_result evaluate_target_sample(
         result.score = compute_current_target_score();
     }
 
+    const auto now_time = steady_clock_type::now();
     if (result.has_new_coverage) {
-        const auto update_begin_time = steady_clock::now();
+        const auto update_begin_time = now_time;
         const std::uint32_t new_global_covered_count =
             g_coverage_updater->update_new_coverage();
         if (new_global_covered_count > 0) {
             output_buffer.append_inputs_for_coverage(
-                source,
+                objective_call_count == 1
+                    ? effective_input_source::generator
+                    : effective_input_source::optimizer,
                 new_global_covered_count,
                 candidate_input.data()
             );
         }
-        const auto update_end_time = steady_clock::now();
-        coverage_update_elapsed_ns += static_cast<std::uint64_t>(
-            std::chrono::duration_cast<std::chrono::nanoseconds>(
-                update_end_time - update_begin_time
-            ).count()
-        );
+        const auto update_end_time = steady_clock_type::now();
+        coverage_update_elapsed_ns +=
+            steady_clock_elapsed_ns(update_begin_time, update_end_time);
         result.all_covered = g_instrumentation_runtime.uncovered_leaf_ids.leaf_ids.empty();
+    }
+
+    const std::uint64_t now_ns = steady_clock_time_point_ns(now_time);
+    if (now_ns > process_deadline_ns) {
+        throw process_deadline_exceeded_error {};
     }
 
     return result;
 }
-
-}  // namespace
-
-optimizer::optimizer(
-    std::size_t parameter_count_in,
-    process_output_buffer& output_buffer_ref
-)
-    : parameter_count(parameter_count_in),
-      output_buffer(output_buffer_ref) {}
 
 optimization_result optimizer::run(
     std::uint32_t target_id,
@@ -99,7 +97,7 @@ optimization_result optimizer::run(
     }
 
     optimization_result result {};
-    const auto run_begin_time = steady_clock::now();
+    const auto run_begin_time = steady_clock_type::now();
     std::uint64_t coverage_update_elapsed_ns = 0;
     double best_score = -1.0;
     std::size_t objective_call_count = 0;
@@ -119,14 +117,11 @@ optimization_result optimizer::run(
     const optimizer_kernel::objective_function objective =
         [&](const std::vector<double>& candidate_input) {
             objective_call_count += 1;
-            const sample_evaluation_result sample_result = evaluate_target_sample(
+            const sample_evaluation_result sample_result = this->evaluate_target_sample(
                 target_id,
                 candidate_input,
                 coverage_update_elapsed_ns,
-                output_buffer,
-                objective_call_count == 1
-                    ? effective_input_source::generator
-                    : effective_input_source::optimizer
+                objective_call_count
             );
 
             if (best_score < 0.0 || sample_result.score < best_score) {
@@ -156,12 +151,9 @@ optimization_result optimizer::run(
         result.succeeded = true;
     }
 
-    const auto run_end_time = steady_clock::now();
-    const std::uint64_t total_elapsed_ns = static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            run_end_time - run_begin_time
-        ).count()
-    );
+    const auto run_end_time = steady_clock_type::now();
+    const std::uint64_t total_elapsed_ns =
+        steady_clock_elapsed_ns(run_begin_time, run_end_time);
     result.elapsed_ns = total_elapsed_ns > coverage_update_elapsed_ns
                             ? total_elapsed_ns - coverage_update_elapsed_ns
                             : 0;

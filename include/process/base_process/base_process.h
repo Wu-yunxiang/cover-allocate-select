@@ -78,6 +78,7 @@ protected:
     // Process context
     std::uint32_t process_id = 0;
     std::uint64_t process_deadline_ns = 0;
+    std::uint64_t process_start_time_ns = 0;
     std::uint64_t target_covered_node_count = 0;
     local_task_counters local_counters;
     std::uint64_t run_round_count = 0;

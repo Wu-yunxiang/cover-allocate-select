@@ -1,6 +1,6 @@
 #include "process/components/process_output_buffer.h"
+#include "utils/time_utils.h"
 
-#include <chrono>
 #include <cstring>
 #include <string_view>
 
@@ -74,18 +74,22 @@ process_output_buffer::process_output_buffer(
     );
 }
 
+void process_output_buffer::set_trigger_time_origin_ns(
+    std::uint64_t trigger_time_origin_ns_value
+) {
+    trigger_time_origin_ns = trigger_time_origin_ns_value;
+}
+
 void process_output_buffer::append_inputs_for_coverage(
     effective_input_source source,
     std::uint32_t new_global_covered_count,
     const double* input_values
 ) {
-    const std::uint64_t now_ns = static_cast<std::uint64_t>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()
-        ).count()
-    );
+    const std::uint64_t now_ns = steady_clock_now_ns();
+    const std::uint64_t trigger_time_ns =
+        now_ns > trigger_time_origin_ns ? now_ns - trigger_time_origin_ns : 0;
     inputs_for_coverage_output.append(k_inputs_for_coverage_time_prefix);
-    inputs_for_coverage_output.append(std::to_string(now_ns));
+    inputs_for_coverage_output.append(std::to_string(trigger_time_ns));
     inputs_for_coverage_output.append(k_inputs_for_coverage_source_prefix);
     inputs_for_coverage_output.append(load_effective_input_source_name(source));
     inputs_for_coverage_output.append(k_inputs_for_coverage_count_prefix);

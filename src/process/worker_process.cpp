@@ -1,5 +1,7 @@
 #include "process/worker_process.h"
 
+#include "utils/process_deadline_exceeded_error.h"
+
 bool worker_process::process() {
     if (!base_process::process()) {
         return true;
@@ -15,13 +17,17 @@ bool worker_process::process() {
         round_newly_covered_leaf_ids.clear();
         sync_round_covered_state();
         base_slice_unit_ns = shared.load_base_slice_unit_ns();
-        run_round(
-            run_round_request {
-                run_round_mode::normal,
-                process_allocation_plan,
-                empty_selector_snapshot
-            }
-        );
+        try {
+            run_round(
+                run_round_request {
+                    run_round_mode::normal,
+                    process_allocation_plan,
+                    empty_selector_snapshot
+                }
+            );
+        } catch (const process_deadline_exceeded_error&) {
+            return true;
+        }
     }
 
     return true;

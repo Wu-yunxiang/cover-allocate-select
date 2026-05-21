@@ -15,6 +15,8 @@ public:
 
     process_output_buffer(std::size_t parameter_count, std::uint64_t node_count);
 
+    void set_trigger_time_origin_ns(std::uint64_t trigger_time_origin_ns_value);
+
     void append_inputs_for_coverage(
         effective_input_source source,
         std::uint32_t new_global_covered_count,
@@ -38,6 +40,7 @@ public:
 
 private:
     std::size_t parameter_count = 0;
+    std::uint64_t trigger_time_origin_ns = 0;
     std::string inputs_for_coverage_output;
     std::string no_selectable_events_output;
 };
