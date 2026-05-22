@@ -1,0 +1,478 @@
+[
+  {
+    "benchmark": "nmea_sentence_validator",
+    "category": "new_benchs_expanded",
+    "params": 8,
+    "function": "nmea_sentence_validator_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/nmea_sentence_validator/foo.c"
+  },
+  {
+    "benchmark": "protocol_parser",
+    "category": "new_benchs_balanced",
+    "params": 6,
+    "function": "protocol_parser_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/protocol_parser/foo.c"
+  },
+  {
+    "benchmark": "pow",
+    "category": "fixed",
+    "params": 2,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_pow/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_nextafter",
+    "category": "benchs_math",
+    "params": 2,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_nextafter/foo.c"
+  },
+  {
+    "benchmark": "fmod",
+    "category": "fixed",
+    "params": 2,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_fmod/foo.c"
+  },
+  {
+    "benchmark": "advanced_battery_mgmt",
+    "category": "new_benchs_expanded",
+    "params": 10,
+    "function": "bms_ctrl_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/advanced_battery_mgmt/foo.c"
+  },
+  {
+    "benchmark": "smart_grid_load_balancer",
+    "category": "new_benchs_expanded",
+    "params": 9,
+    "function": "grid_balancer_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/smart_grid_load_balancer/foo.c"
+  },
+  {
+    "benchmark": "smart_thermostat_ctrl",
+    "category": "new_benchs_expanded",
+    "params": 9,
+    "function": "thermostat_ctrl_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/smart_thermostat_ctrl/foo.c"
+  },
+  {
+    "benchmark": "engine_control_unit",
+    "category": "new_benchs_expanded",
+    "params": 9,
+    "function": "ecu_control_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/engine_control_unit/foo.c"
+  },
+  {
+    "benchmark": "industrial_plc_monitor",
+    "category": "new_benchs_expanded",
+    "params": 9,
+    "function": "plc_monitor_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/industrial_plc_monitor/foo.c"
+  },
+  {
+    "benchmark": "autonomous_nav_planner",
+    "category": "new_benchs_expanded",
+    "params": 9,
+    "function": "nav_planner_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/autonomous_nav_planner/foo.c"
+  },
+  {
+    "benchmark": "http_request_router",
+    "category": "new_benchs_balanced",
+    "params": 6,
+    "function": "http_request_router_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/http_request_router/foo.c"
+  },
+  {
+    "benchmark": "packet_classifier",
+    "category": "new_benchs_balanced",
+    "params": 8,
+    "function": "packet_classifier_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/packet_classifier/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_e_sqrt",
+    "category": "benchs_math",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_sqrt/foo.c"
+  },
+  {
+    "benchmark": "industrial_robot_interpolator",
+    "category": "new_benchs_expanded",
+    "params": 9,
+    "function": "robot_interp_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/industrial_robot_interpolator/foo.c"
+  },
+  {
+    "benchmark": "advanced_motion_ctrl",
+    "category": "new_benchs_expanded",
+    "params": 9,
+    "function": "motion_ctrl_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/advanced_motion_ctrl/foo.c"
+  },
+  {
+    "benchmark": "path_evaluator",
+    "category": "new_benchs_expanded",
+    "params": 6,
+    "function": "path_evaluator_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/path_evaluator/foo.c"
+  },
+  {
+    "benchmark": "risk_assessment",
+    "category": "new_benchs_balanced",
+    "params": 6,
+    "function": "risk_assessment_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/risk_assessment/foo.c"
+  },
+  {
+    "benchmark": "log_filter",
+    "category": "fixed",
+    "params": 6,
+    "function": "log_filter_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/log_filter/foo.c"
+  },
+  {
+    "benchmark": "csv_field_validator",
+    "category": "new_benchs_expanded",
+    "params": 6,
+    "function": "csv_field_validator_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/csv_field_validator/foo.c"
+  },
+  {
+    "benchmark": "traffic_light_ctrl",
+    "category": "new_benchs_expanded",
+    "params": 6,
+    "function": "traffic_light_ctrl_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/traffic_light_ctrl/foo.c"
+  },
+  {
+    "benchmark": "hysteresis_ctrl",
+    "category": "new_benchs_expanded",
+    "params": 6,
+    "function": "hysteresis_ctrl_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/hysteresis_ctrl/foo.c"
+  },
+  {
+    "benchmark": "advanced_task_scheduler",
+    "category": "new_benchs_expanded",
+    "params": 8,
+    "function": "task_scheduler_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/advanced_task_scheduler/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_scalbn",
+    "category": "benchs_math",
+    "params": 2,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_scalbn/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_e_log",
+    "category": "benchs_math",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_log/foo.c"
+  },
+  {
+    "benchmark": "gsl_cdf_gamma_P",
+    "category": "new_benchs_expanded",
+    "params": 3,
+    "function": "gsl_cdf_gamma_P_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/gsl_cdf_gamma_P/foo.c"
+  },
+  {
+    "benchmark": "gsl_sf_exp_int_E1",
+    "category": "new_benchs_expanded",
+    "params": 1,
+    "function": "gsl_sf_exp_int_E1_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/gsl_sf_exp_int_E1/foo.c"
+  },
+  {
+    "benchmark": "safety_interlock_ctrl",
+    "category": "new_benchs_expanded",
+    "params": 9,
+    "function": "interlock_ctrl_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/safety_interlock_ctrl/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_e_atan2",
+    "category": "benchs_math",
+    "params": 2,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_atan2/foo.c"
+  },
+  {
+    "benchmark": "battery_state_estimator",
+    "category": "new_benchs_balanced",
+    "params": 6,
+    "function": "battery_state_estimator_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/battery_state_estimator/foo.c"
+  },
+  {
+    "benchmark": "env_alert_engine",
+    "category": "new_benchs_expanded",
+    "params": 6,
+    "function": "env_alert_engine_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/env_alert_engine/foo.c"
+  },
+  {
+    "benchmark": "motor_profile",
+    "category": "new_benchs_expanded",
+    "params": 7,
+    "function": "motor_profile_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/motor_profile/foo.c"
+  },
+  {
+    "benchmark": "obstacle_avoidance_nav",
+    "category": "new_benchs_expanded",
+    "params": 8,
+    "function": "obstacle_avoidance_nav_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/obstacle_avoidance_nav/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_k_tan",
+    "category": "fdlibm53_expanded",
+    "params": 3,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_k_tan/foo.c"
+  },
+  {
+    "benchmark": "supply_chain_optimizer",
+    "category": "new_benchs_expanded",
+    "params": 6,
+    "function": "supply_chain_optimizer_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/supply_chain_optimizer/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_ceil",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_ceil/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_rint",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_rint/foo.c"
+  },
+  {
+    "benchmark": "gsl_cdf_beta",
+    "category": "new_benchs_expanded",
+    "params": 3,
+    "function": "gsl_cdf_beta_P_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/gsl_cdf_beta/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_rint_DB",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_rint_DB/foo.c"
+  },
+  {
+    "benchmark": "ai_decision",
+    "category": "new_benchs_expanded",
+    "params": 4,
+    "function": "ai_decide_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/ai_decision/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_floor",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_floor/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_e_asin",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_asin/foo.c"
+  },
+  {
+    "benchmark": "sensor_fusion",
+    "category": "new_benchs_balanced",
+    "params": 7,
+    "function": "sensor_fusion_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/sensor_fusion/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_expm1",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_expm1/foo.c"
+  },
+  {
+    "benchmark": "pid_controller",
+    "category": "new_benchs_balanced",
+    "params": 13,
+    "function": "PID_update_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/pid_controller/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_e_hypot",
+    "category": "benchs_math",
+    "params": 2,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_hypot/foo.c"
+  },
+  {
+    "benchmark": "gsl_sf_ellint_RC",
+    "category": "new_benchs_expanded",
+    "params": 2,
+    "function": "gsl_sf_ellint_RC_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/gsl_sf_ellint_RC/foo.c"
+  },
+  {
+    "benchmark": "audio_eq_processor",
+    "category": "new_benchs_expanded",
+    "params": 8,
+    "function": "audio_eq_processor_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/audio_eq_processor/foo.c"
+  },
+  {
+    "benchmark": "bldc_commutator",
+    "category": "new_benchs_expanded",
+    "params": 6,
+    "function": "bldc_commutator_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/bldc_commutator/foo.c"
+  },
+  {
+    "benchmark": "igam",
+    "category": "new_benchs_expanded",
+    "params": 2,
+    "function": "igamc_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/igam/foo.c"
+  },
+  {
+    "benchmark": "gsl_sf_hyperg_1F1",
+    "category": "new_benchs_expanded",
+    "params": 3,
+    "function": "gsl_sf_hyperg_1F1_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/gsl_sf_hyperg_1F1/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_ilogb",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_ilogb/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_log1p",
+    "category": "benchs_math",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_log1p/foo.c"
+  },
+  {
+    "benchmark": "gsl_cdf_fdist",
+    "category": "new_benchs_expanded",
+    "params": 3,
+    "function": "beta_inc_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/gsl_cdf_fdist/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_e_j0",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_j0/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_tanh",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_tanh/foo.c"
+  },
+  {
+    "benchmark": "collision_resolver",
+    "category": "new_benchs_expanded",
+    "params": 12,
+    "function": "collision_resolver_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/collision_resolver/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_k_cos",
+    "category": "fdlibm53_expanded",
+    "params": 2,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_k_cos/foo.c"
+  },
+  {
+    "benchmark": "expml",
+    "category": "new_benchs_expanded",
+    "params": 1,
+    "function": "expm1_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/expml/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_e_atanh",
+    "category": "fdlibm53_expanded",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_atanh/foo.c"
+  },
+  {
+    "benchmark": "trajectory_validator",
+    "category": "new_benchs_balanced",
+    "params": 7,
+    "function": "trajectory_validator_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/trajectory_validator/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_s_atan",
+    "category": "benchs_math",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_s_atan/foo.c"
+  },
+  {
+    "benchmark": "order_matcher",
+    "category": "new_benchs_balanced",
+    "params": 7,
+    "function": "order_matcher_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/order_matcher/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_e_acos",
+    "category": "benchs_math",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_acos/foo.c"
+  },
+  {
+    "benchmark": "gsl_sf_lambert_W0",
+    "category": "new_benchs_expanded",
+    "params": 1,
+    "function": "gsl_sf_lambert_W0_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/gsl_sf_lambert_W0/foo.c"
+  },
+  {
+    "benchmark": "iir_filter",
+    "category": "new_benchs_balanced",
+    "params": 13,
+    "function": "iir_filter_step_local",
+    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/iir_filter/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_k_sin",
+    "category": "fdlibm53_expanded",
+    "params": 3,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_k_sin/foo.c"
+  },
+  {
+    "benchmark": "fdlibm53_e_exp",
+    "category": "benchs_math",
+    "params": 1,
+    "function": "foo_raw",
+    "source": "/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_exp/foo.c"
+  }
+]

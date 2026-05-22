@@ -355,7 +355,7 @@
 
 heavy optimizer 历史版本在某些 benchmark 上能冲出高点，但：
 
-- 单 benchmark 与全量 71 不稳定
+- 单 benchmark 与全量评测集之间并不稳定
 - process-count、路径竞争、局部平台都会影响结果
 
 #### 2. 回归
@@ -521,11 +521,11 @@ benchmark 结果至少分成三类：
 
 不能把这三类结果混在同一表里当成同一层含义。
 
-### 7.2 单 benchmark 与全量 71 不能混淆
+### 7.2 单 benchmark 与全量评测集不能混淆
 
 - 单 benchmark 跑出更高 ceiling
   - 只能说明该策略**有潜力**
-- 全量 71 稳定结果
+- 全量评测集稳定结果
   - 才能说明它是更成熟的系统性收益
 
 尤其要防止：
@@ -566,9 +566,7 @@ benchmark 结果至少分成三类：
 - 评测是在副本里做的适配
 - 单 benchmark 有超时设置
 
-参考：
-
-- `/home/wuyunxiang/project_memory/cover-allocate-select/coverme_full71_15s_compact.json`
+如果后续需要继续查 `coverme` 历史结果，可以到 `project_memory/cover-allocate-select/` 下的紧凑结果文件中查找，但仓库内文档不再固定绑定旧命名口径。
 
 ### 7.6 `target_input.txt` 变更后要重新配置
 
@@ -617,7 +615,185 @@ benchmark 结果至少分成三类：
 不是形式化证明。  
 后续如果理解更深入，可以更新。
 
-### 7.10 回归 benchmark 的意义
+### 7.10 当前统一评测脚本
+
+当前仓库已经补入一个长期复用的评测脚本：
+
+- `/home/wuyunxiang/cover-allocate-select/scripts/evaluate_runnable68_3s.py`
+
+它的职责是：
+
+1. 从 68 benchmark catalog 读取评测列表
+2. 自动改写 `target_input.txt`
+3. 对每个 benchmark 重新：
+   - `cmake -S . -B build`
+   - `cmake --build build -j`
+4. 先用统一口径运行一次 3s ceiling measurement：
+   - `--base-seed 42`
+   - `--target-coverage-ratio 1.0`
+   - `--time-limit-seconds 3`
+5. 再把该 benchmark 在 3s 内测得的覆盖上限换成 `--target-coverage-ratio`，做第二次 replay run
+6. 解析：
+   - `output/coverage_run_summary.txt`
+   - `output/instrumentation_result.txt`
+7. 生成：
+   - `output/<result-dir>/runnable68_3s_evaluation.md`
+   - `output/<result-dir>/runnable68_3s_evaluation.json`
+   - `output/<result-dir>/runnable68_3s_evaluation.state.json`
+
+调度语义要特别说明清楚：
+
+- 评测脚本是**按 benchmark 顺序串行执行**的
+- 脚本本身**不会并行跑多个 benchmark**
+- 单个 benchmark 是否并发，只取决于该次程序运行传入的：
+  - `--process-count`
+- 也就是说：
+  - 脚本层面是顺序测评
+  - benchmark 内部仍然可以按程序自己的多进程机制并发执行
+
+它不是一次性的实验脚本，而是后续所有 generator / optimizer 改进版本都应优先复用的统一评测入口。
+
+建议：
+
+- 同一个代码版本中断后继续跑，复用同一个 `--result-dir`
+- 不同优化版本做对比时，使用不同的 `--result-dir`
+- 如果要在同一目录下从头重跑，显式加 `--fresh`
+- `--fresh` 会立即重置脚本管理的三份结果文件，然后从头重跑
+  - 即使 `--result-dir` 与旧实验相同、其它参数也变了，也不会继续沿用旧 state
+  - 但它不会删除结果目录下脚本不管理的其它额外文件
+
+最常用的命令形态：
+
+```bash
+python3 scripts/evaluate_runnable68_3s.py --result-dir baseline
+python3 scripts/evaluate_runnable68_3s.py --result-dir baseline --fresh
+python3 scripts/evaluate_runnable68_3s.py \
+  --result-dir smoke \
+  --benchmarks traffic_light_ctrl,igam,pow
+```
+
+支持的命令行参数：
+
+- `--catalog <path>`
+  - 指定 68 benchmark catalog JSON
+- `--theoretical-overrides <path>`
+  - 指定理论可覆盖数覆写 JSON
+- `--result-dir <relative-path>`
+  - 指定结果目录，实际写入 `output/<relative-path>/`
+- `--time-limit-seconds <double>`
+  - ceiling measurement 的单 benchmark 时间预算，默认 `3.0`
+- `--base-seed <int>`
+  - 传给程序的 `--base-seed`，默认 `42`
+- `--process-count <int>`
+  - 可选覆盖程序默认的 `--process-count`
+- `--jobs <int>`
+  - `cmake --build` 的并行编译任务数，默认 `4`
+- `--benchmarks <comma-separated>`
+  - 仅评测逗号分隔的 benchmark 子集
+- `--ceiling-replay-attempts <int>`
+  - 第二阶段 replay run 的最大重试次数，默认 `3`
+- `--ceiling-measurement-attempts <int>`
+  - 每个 benchmark 的 `[3s ceiling measurement + replay]` 整体最大尝试次数，默认 `3`
+- `--fresh`
+  - 忽略已有 state，从头开始
+
+脚本对每个 benchmark 的固定评测配置是：
+
+1. 写入该 benchmark 的 `source` 和 `function` 到 `target_input.txt`
+2. 重新执行：
+   - `cmake -S . -B build`
+   - `cmake --build build -j <jobs>`
+3. 第一次运行程序：
+   - `--base-seed <base-seed>`
+   - `--target-coverage-ratio 1.0`
+   - `--time-limit-seconds <time-limit-seconds>`
+   - 如果指定了 `--process-count`，则一并传入
+4. 从第一次运行结果中读取：
+   - `covered/theoretical/total`
+   - 以及按 `covered/total` 反推的 ceiling replay ratio
+5. 第二次运行程序：
+   - 使用第一次反推得到的 `--target-coverage-ratio`
+   - 其它参数与第一次保持一致
+6. 最终记录：
+   - `covered/theoretical/total`
+     - 来自第一次 3s ceiling measurement
+   - `actual_business_execution_seconds`
+   - `max_core_execution_seconds`
+     - 来自第二次 replay run
+
+### 7.11 当前 68 benchmark 评测口径
+
+当前环境统一评估口径已经固定为：
+
+- **68 个可运行 benchmark**
+
+当前统一评测产物固定写到：
+
+- `output/<result-dir>/runnable68_3s_evaluation.md`
+- `output/<result-dir>/runnable68_3s_evaluation.json`
+- `output/<result-dir>/runnable68_3s_evaluation.state.json`
+
+其中：
+
+- `.md`
+  - 人读版评测报告
+- `.json`
+  - 机器读版结果
+- `.state.json`
+  - 断点续跑状态
+  - 每完成一个 benchmark 就会原子更新一次
+  - 所以后续即使中途崩溃，也可以直接续跑
+
+### 7.12 当前时间字段口径
+
+当前时间字段必须按两层理解：
+
+#### business
+
+- `actual_business_execution_seconds`
+  - 由 `main` 负责
+  - 表示：
+    - `actual_business_start_ns` 到 `actual_business_end_ns`
+  - 在评测脚本里，它来自第二次 replay run
+  - 表示达到 3s 测得覆盖上限所需的主程序级业务执行时间
+
+#### core
+
+- `core_execution_elapsed_ns`
+  - 来自各进程覆盖事件输出
+  - 表示：
+    - 该进程从自身 core 执行起点到这次新覆盖事件的时间
+
+- `max_core_execution_seconds`
+  - 由 `main` 汇总
+  - 取所有进程输出里最大一个 `core_execution_elapsed_ns`
+  - 在评测脚本里，它同样来自第二次 replay run
+  - 它表示：
+    - **最晚一次产生新覆盖事件的进程时间**
+  - 它不是：
+    - 最长进程的真实 wall-clock 总时长
+
+以后汇报和对比时，不要把这两层语义混在一起。
+
+### 7.13 评测脚本的断点续跑语义
+
+当前评测脚本默认支持断点续跑：
+
+- 如果 `output/<result-dir>/runnable68_3s_evaluation.state.json` 已存在
+- 且当前命令行参数签名一致
+  - `time_limit_seconds`
+  - `base_seed`
+  - `process_count`
+  - `requested_subset`
+- 那么脚本会自动跳过已经成功完成的 benchmark
+
+如果参数签名不一致，脚本会拒绝继续，避免把不同口径的结果混进同一个 state。
+
+如果确实要强制从头开始：
+
+- 使用 `--fresh`
+
+### 7.14 回归 benchmark 的意义
 
 回归 benchmark 不是只为了追数字，而是为了监控：
 
@@ -632,11 +808,50 @@ benchmark 结果至少分成三类：
 - `fdlibm53_s_nextafter`
 - `fmod`
 
+更适合日常快速回归的小集可以直接固定成下面两组。
+
+#### A. generator 回归小集
+
+优先用于：
+
+- 恢复或重构 `themed_v1`
+- 观察 generator-only 改动是否真的提高“接近有效路径区”的能力
+
+建议小集：
+
+- `nmea_sentence_validator`
+  - 多个字符/边界条件叠加，能较好体现 structured tuple sampling 的价值
+- `protocol_parser`
+  - 适合观察 structured sampling 是否更容易进入正确的 guard/path 区域
+- `traffic_light_ctrl`
+  - 结构清晰，成本低，适合做 generator 的快速 smoke
+- `advanced_battery_mgmt`
+  - 多参数、工程风格明显，适合观察 generator 在更大输入维度下是否仍有稳定收益
+
+#### B. optimizer 回归小集
+
+优先用于：
+
+- 恢复 diagnostics / blocker snapshot
+- 重做 local optimizer / post-polish
+- 检查局部搜索是否有提升，同时避免明显 regression
+
+建议小集：
+
+- `nmea_sentence_validator`
+  - 典型 local-boundary / exact-value 观测点，最适合看 optimizer 的真实细粒度能力
+- `pow`
+  - 历史上既体现潜力，也容易体现回归，是非常好的 optimizer sentinel
+- `fdlibm53_s_nextafter`
+  - 适合提醒接手者区分“真实 optimizer 欠账”和“host-rounding / internal-state locked”
+- `fmod`
+  - 历史上出现过回归，适合用来监控策略修改是否伤害已有能力
+
 具体解释可参考：
 
 - `/home/wuyunxiang/project_memory/cover-allocate-select/c3_regression_and_potential_notes_20260521.md`
 
-### 7.11 汇报时的推荐表达
+### 7.15 汇报时的推荐表达
 
 如果 optimizer 仍未成熟，应明确写成：
 
@@ -673,6 +888,13 @@ benchmark 结果至少分成三类：
 - `/home/wuyunxiang/cover-allocate-select/src/process/components/optimizer/kernel/powell.cpp`
   - 当前 Powell 细节入口。
 
+#### 评测脚本
+
+- `/home/wuyunxiang/cover-allocate-select/scripts/evaluate_runnable68_3s.py`
+  - 当前统一 68 benchmark 评测的长期复用入口。
+- `/home/wuyunxiang/cover-allocate-select/scripts/runnable68_benchmark_catalog.json`
+  - 当前统一 68 benchmark 评测集合的静态来源。
+
 ### 8.2 外部归档中必须先读的设计备忘
 
 - `/home/wuyunxiang/project_memory/cover-allocate-select/input_generator_strategy_memory_20260520.md`
@@ -697,14 +919,10 @@ benchmark 结果至少分成三类：
 
 - `/home/wuyunxiang/project_memory/cover-allocate-select/generator_only_timing_compare_compact.json`
   - generator-only 的效果与时间口径。
-- `/home/wuyunxiang/project_memory/cover-allocate-select/project_c3_full71_compare_compact.json`
-  - heavy optimizer 全 71 的历史结果对照。
 - `/home/wuyunxiang/project_memory/cover-allocate-select/project_c3_phase2_results_compact.json`
   - 局部阶段性结果。
 - `/home/wuyunxiang/project_memory/cover-allocate-select/theoretical_coverability_overrides.json`
   - 理论可覆盖数的覆写口径。
-- `/home/wuyunxiang/project_memory/cover-allocate-select/coverme_full71_15s_compact.json`
-  - `coverme` 对比口径参考。
 
 ---
 
@@ -764,13 +982,13 @@ benchmark 结果至少分成三类：
 
 ### 第五步：每一步只在小 benchmark 集上回归
 
-不要一上来就全 71。  
+不要一上来就全量评测。  
 先用小样本看：
 
 - 改动到底帮助了什么类型的问题
 - 又伤了什么类型的问题
 
-### 第六步：稳定后再扩大到全量 71
+### 第六步：稳定后再扩大到全量评测集
 
 只有在小集上稳定后，再扩大到全量。
 
@@ -851,4 +1069,3 @@ benchmark 结果至少分成三类：
 5. 看一遍历史结果口径文件，确认“当前真实 / 历史有效 / 潜力观察”的边界
 
 这样之后再开始改代码，通常不会迷路。
-

@@ -283,6 +283,8 @@ int main(int argc, char** argv) {
     g_target_coverage_ratio = target_coverage_ratio;
     g_project_time_limit_ns = static_cast<std::uint64_t>(project_time_limit_ns_ld);
 
+    const std::uint64_t actual_business_start_ns = steady_clock_now_ns();
+
     initialize_instrumentation_state(instrumentation_result_path);
 
     if (!prepare_output_directory()) {
@@ -301,8 +303,8 @@ int main(int argc, char** argv) {
             static_cast<std::uint32_t>(g_instrumentation_static.leaf_count)
         );
 
-    const std::uint64_t process_start_ns = steady_clock_now_ns();
-    const std::uint64_t process_deadline_ns = process_start_ns + g_project_time_limit_ns;
+    const std::uint64_t process_deadline_ns =
+        actual_business_start_ns + g_project_time_limit_ns;
     const double clamped_coverage_ratio = std::clamp(g_target_coverage_ratio, 0.0, 1.0);
     const std::uint64_t target_covered_node_count = static_cast<std::uint64_t>(std::ceil(
         clamped_coverage_ratio * static_cast<double>(g_instrumentation_static.node_count)
@@ -381,6 +383,7 @@ int main(int argc, char** argv) {
     int exit_code = 0;
     std::string parent_inputs_for_coverage_output;
     std::string parent_no_selectable_events_output;
+    std::uint64_t parent_last_new_coverage_core_execution_elapsed_ns = 0;
     try {
         allocation_experiment_process process(
             *shared,
@@ -395,6 +398,8 @@ int main(int argc, char** argv) {
             parent_inputs_for_coverage_output,
             parent_no_selectable_events_output
         );
+        parent_last_new_coverage_core_execution_elapsed_ns =
+            process.load_last_new_coverage_core_execution_elapsed_ns();
     } catch (const std::exception& exception) {
         std::fprintf(stderr, "allocation_experiment_process failed: %s\n", exception.what());
         exit_code = 1;
@@ -403,7 +408,7 @@ int main(int argc, char** argv) {
         exit_code = 1;
     }
 
-    const std::uint64_t search_end_ns = steady_clock_now_ns();
+    const std::uint64_t actual_business_end_ns = steady_clock_now_ns();
     shared->request_shutdown();
 
     std::size_t remaining_open_pipe_count = worker_pipe_states.size();
@@ -495,13 +500,20 @@ int main(int argc, char** argv) {
     std::vector<std::string> no_selectable_events_output_by_process(
         static_cast<std::size_t>(actual_total_process_count)
     );
+    std::vector<std::uint64_t> last_new_coverage_core_execution_elapsed_ns_by_process(
+        static_cast<std::size_t>(actual_total_process_count),
+        0
+    );
     inputs_for_coverage_output_by_process[0] = std::move(parent_inputs_for_coverage_output);
     no_selectable_events_output_by_process[0] = std::move(parent_no_selectable_events_output);
+    last_new_coverage_core_execution_elapsed_ns_by_process[0] =
+        parent_last_new_coverage_core_execution_elapsed_ns;
 
     for (std::size_t worker_index = 0; worker_index < worker_pipe_states.size(); ++worker_index) {
         if (!base_process::append_result_output_payload_from_bytes(
                 worker_pipe_states[worker_index].raw_payload.data(),
                 worker_pipe_states[worker_index].raw_payload.size(),
+                last_new_coverage_core_execution_elapsed_ns_by_process[worker_index + 1],
                 inputs_for_coverage_output_by_process[worker_index + 1],
                 no_selectable_events_output_by_process[worker_index + 1]
             )) {
@@ -511,7 +523,12 @@ int main(int argc, char** argv) {
 
     std::string merged_inputs_for_coverage_output;
     std::string merged_no_selectable_events_output;
+    std::uint64_t max_core_execution_ns = 0;
     for (std::uint32_t process_id = 0; process_id < actual_total_process_count; ++process_id) {
+        max_core_execution_ns = std::max(
+            max_core_execution_ns,
+            last_new_coverage_core_execution_elapsed_ns_by_process[process_id]
+        );
         merged_inputs_for_coverage_output.append("=== process_id=");
         merged_inputs_for_coverage_output.append(std::to_string(process_id));
         merged_inputs_for_coverage_output.append(" begin ===\n");
@@ -532,8 +549,10 @@ int main(int argc, char** argv) {
             ? 0.0
             : static_cast<double>(covered_all_count) /
                   static_cast<double>(g_instrumentation_static.node_count);
-    const double total_runtime_seconds =
-        static_cast<double>(search_end_ns - process_start_ns) / 1e9;
+    const double actual_business_execution_seconds =
+        static_cast<double>(actual_business_end_ns - actual_business_start_ns) / 1e9;
+    const double max_core_execution_seconds =
+        static_cast<double>(max_core_execution_ns) / 1e9;
 
     std::string coverage_run_summary_output;
     coverage_run_summary_output.append("reached_target=");
@@ -548,8 +567,11 @@ int main(int argc, char** argv) {
     coverage_run_summary_output.append("coverage_ratio=");
     coverage_run_summary_output.append(std::to_string(coverage_ratio));
     coverage_run_summary_output.push_back('\n');
-    coverage_run_summary_output.append("total_runtime_seconds=");
-    coverage_run_summary_output.append(std::to_string(total_runtime_seconds));
+    coverage_run_summary_output.append("actual_business_execution_seconds=");
+    coverage_run_summary_output.append(std::to_string(actual_business_execution_seconds));
+    coverage_run_summary_output.push_back('\n');
+    coverage_run_summary_output.append("max_core_execution_seconds=");
+    coverage_run_summary_output.append(std::to_string(max_core_execution_seconds));
     coverage_run_summary_output.push_back('\n');
 
     if (!write_text_file(k_inputs_for_coverage_path, merged_inputs_for_coverage_output) ||

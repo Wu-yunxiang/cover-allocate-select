@@ -60,9 +60,11 @@ public:
         std::string& merged_inputs_for_coverage_output,
         std::string& merged_no_selectable_events_output
     ) const;
+    std::uint64_t load_last_new_coverage_core_execution_elapsed_ns() const;
     static bool append_result_output_payload_from_bytes(
         const char* payload,
         std::size_t payload_size,
+        std::uint64_t& out_last_new_coverage_core_execution_elapsed_ns,
         std::string& merged_inputs_for_coverage_output,
         std::string& merged_no_selectable_events_output
     );
@@ -77,8 +79,6 @@ protected:
 
     // Process context
     std::uint32_t process_id = 0;
-    std::uint64_t process_deadline_ns = 0;
-    std::uint64_t process_start_time_ns = 0;
     std::uint64_t target_covered_node_count = 0;
     local_task_counters local_counters;
     std::uint64_t run_round_count = 0;

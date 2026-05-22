@@ -7,7 +7,7 @@
 namespace {
 
 constexpr std::string_view k_inputs_for_coverage_time_prefix =
-    "trigger_time_ns=";
+    "core_execution_elapsed_ns=";
 constexpr std::string_view k_inputs_for_coverage_source_prefix =
     " source=";
 constexpr std::string_view k_inputs_for_coverage_count_prefix =
@@ -74,10 +74,14 @@ process_output_buffer::process_output_buffer(
     );
 }
 
-void process_output_buffer::set_trigger_time_origin_ns(
-    std::uint64_t trigger_time_origin_ns_value
+void process_output_buffer::set_core_execution_start_ns(
+    std::uint64_t core_execution_start_ns_value
 ) {
-    trigger_time_origin_ns = trigger_time_origin_ns_value;
+    core_execution_start_ns = core_execution_start_ns_value;
+}
+
+std::uint64_t process_output_buffer::load_last_new_coverage_core_execution_elapsed_ns() const {
+    return last_new_coverage_core_execution_elapsed_ns;
 }
 
 void process_output_buffer::append_inputs_for_coverage(
@@ -86,10 +90,11 @@ void process_output_buffer::append_inputs_for_coverage(
     const double* input_values
 ) {
     const std::uint64_t now_ns = steady_clock_now_ns();
-    const std::uint64_t trigger_time_ns =
-        now_ns > trigger_time_origin_ns ? now_ns - trigger_time_origin_ns : 0;
+    const std::uint64_t core_execution_elapsed_ns =
+        now_ns > core_execution_start_ns ? now_ns - core_execution_start_ns : 0;
+    last_new_coverage_core_execution_elapsed_ns = core_execution_elapsed_ns;
     inputs_for_coverage_output.append(k_inputs_for_coverage_time_prefix);
-    inputs_for_coverage_output.append(std::to_string(trigger_time_ns));
+    inputs_for_coverage_output.append(std::to_string(core_execution_elapsed_ns));
     inputs_for_coverage_output.append(k_inputs_for_coverage_source_prefix);
     inputs_for_coverage_output.append(load_effective_input_source_name(source));
     inputs_for_coverage_output.append(k_inputs_for_coverage_count_prefix);
@@ -126,9 +131,13 @@ void process_output_buffer::append_to(
 void process_output_buffer::serialize_to_bytes(std::string& out_payload) const {
     out_payload.clear();
     out_payload.reserve(
-        sizeof(std::uint64_t) * 2 +
+        sizeof(std::uint64_t) * 3 +
         inputs_for_coverage_output.size() +
         no_selectable_events_output.size()
+    );
+    append_u64_bytes(
+        out_payload,
+        last_new_coverage_core_execution_elapsed_ns
     );
     append_u64_bytes(
         out_payload,
@@ -145,14 +154,21 @@ void process_output_buffer::serialize_to_bytes(std::string& out_payload) const {
 bool process_output_buffer::append_deserialized_payload(
     const char* payload,
     std::size_t payload_size,
+    std::uint64_t& out_last_new_coverage_core_execution_elapsed_ns,
     std::string& merged_inputs_for_coverage_output,
     std::string& merged_no_selectable_events_output
 ) {
     const char* current = payload;
     std::size_t remaining_size = payload_size;
+    std::uint64_t deserialized_last_new_coverage_core_execution_elapsed_ns = 0;
     std::uint64_t inputs_size = 0;
     std::uint64_t no_selectable_size = 0;
-    if (!read_u64_bytes(current, remaining_size, inputs_size) ||
+    if (!read_u64_bytes(
+            current,
+            remaining_size,
+            deserialized_last_new_coverage_core_execution_elapsed_ns
+        ) ||
+        !read_u64_bytes(current, remaining_size, inputs_size) ||
         !read_u64_bytes(current, remaining_size, no_selectable_size)) {
         return false;
     }
@@ -171,5 +187,7 @@ bool process_output_buffer::append_deserialized_payload(
         current,
         current + static_cast<std::size_t>(no_selectable_size)
     );
+    out_last_new_coverage_core_execution_elapsed_ns =
+        deserialized_last_new_coverage_core_execution_elapsed_ns;
     return true;
 }

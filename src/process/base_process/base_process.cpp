@@ -49,7 +49,6 @@ base_process::base_process(
       : shared(shared_state_ref),
       shared_generate(shared_generate_state_ref),
       process_id(process_id),
-      process_deadline_ns(process_deadline_ns),
       target_covered_node_count(target_covered_node_count),
       output_buffer(
           static_cast<std::size_t>(g_instrumentation_static.parameter_count),
@@ -121,15 +120,21 @@ void base_process::append_local_process_output_to(
     );
 }
 
+std::uint64_t base_process::load_last_new_coverage_core_execution_elapsed_ns() const {
+    return output_buffer.load_last_new_coverage_core_execution_elapsed_ns();
+}
+
 bool base_process::append_result_output_payload_from_bytes(
     const char* payload,
     std::size_t payload_size,
+    std::uint64_t& out_last_new_coverage_core_execution_elapsed_ns,
     std::string& merged_inputs_for_coverage_output,
     std::string& merged_no_selectable_events_output
 ) {
     return process_output_buffer::append_deserialized_payload(
         payload,
         payload_size,
+        out_last_new_coverage_core_execution_elapsed_ns,
         merged_inputs_for_coverage_output,
         merged_no_selectable_events_output
     );
@@ -323,8 +328,7 @@ void base_process::run_self_iterate_phase(std::uint64_t time_limit_ns) {
 }
 
 bool base_process::process() {
-    process_start_time_ns = steady_clock_now_ns();
-    output_buffer.set_trigger_time_origin_ns(process_start_time_ns);
+    output_buffer.set_core_execution_start_ns(steady_clock_now_ns());
 
     shared.refresh_plan_if_changed(local_plan_version, process_allocation_plan);
     total_plan_slice_count = process_allocation_plan.slices[0] + process_allocation_plan.slices[1] + process_allocation_plan.slices[2];
