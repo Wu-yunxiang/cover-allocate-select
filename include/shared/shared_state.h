@@ -53,6 +53,11 @@ struct shared_state {
     // 当前 covered_all_bits 中被置为 1 的 bit 数量。
     std::uint64_t covered_all_count = 0;
 
+    // covered_all_order 在整块共享内存中的起始字节偏移。
+    // covered_all_order 只记录所有节点首次进入 shared covered_all_bits 的顺序，
+    // 元素值使用原节点编号。
+    std::uint64_t covered_all_order_offset = 0;
+
     // covered_leaf_order 在整块共享内存中的起始字节偏移。
     // covered_leaf_order 只记录叶节点的首次覆盖顺序，元素值使用原节点编号。
     std::uint64_t covered_leaf_order_offset = 0;
@@ -111,10 +116,12 @@ struct shared_state {
     // 读取当前 covered_leaf_order 的有效元素个数。
     std::uint64_t load_covered_leaf_count() const;
 
-    // 读取 covered_leaf_order 在 [last_seen_count, covered_leaf_count) 区间内的新叶节点 id。
-    // 当前实现依赖 covered_leaf_order 只追加、不回写旧元素。
-    void load_newly_covered_leaf_ids_since(
-        std::uint64_t last_seen_count,
+    // 一次读取 shared 中新增的节点覆盖与新增叶覆盖。
+    // covered_all_order 与 covered_leaf_order 都只追加、不回写旧元素。
+    void load_newly_covered_ids_since(
+        std::uint64_t last_seen_covered_all_count,
+        std::vector<std::uint32_t>& out_all_ids,
+        std::uint64_t last_seen_covered_leaf_count,
         std::vector<std::uint32_t>& out_leaf_ids
     ) const;
 
@@ -137,11 +144,15 @@ struct shared_state {
 2. covered_all_bits
    起点：covered_all_offset
    大小：按 total_all 个 bit 向上按字节取整
-3. covered_leaf_order
+3. covered_all_order
+   起点：covered_all_order_offset
+   容量：按 total_all 个 std::uint32_t 分配
+   当前有效区间：[0, covered_all_count)
+4. covered_leaf_order
    起点：covered_leaf_order_offset
    容量：按 total_leaf 个 std::uint32_t 分配
    当前有效区间：[0, covered_leaf_count)
-4. target_history
+5. target_history
    起点：target_history_offset
    长度：target_history_entry_count
 

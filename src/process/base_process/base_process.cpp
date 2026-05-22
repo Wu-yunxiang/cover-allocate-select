@@ -136,31 +136,34 @@ bool base_process::append_result_output_payload_from_bytes(
 }
 
 void base_process::sync_round_covered_state() {
+    std::vector<std::uint32_t> synced_newly_covered_all_ids;
     std::vector<std::uint32_t> synced_newly_covered_leaf_ids;
 
-    shared.load_newly_covered_leaf_ids_since(
+    shared.load_newly_covered_ids_since(
+        last_seen_covered_all_count,
+        synced_newly_covered_all_ids,
         last_seen_covered_leaf_count,
         synced_newly_covered_leaf_ids
     );
 
-    if(synced_newly_covered_leaf_ids.empty()) {
+    if (synced_newly_covered_all_ids.empty() &&
+        synced_newly_covered_leaf_ids.empty()) {
         return;
     }
 
-    round_newly_covered_leaf_ids.insert(
-        round_newly_covered_leaf_ids.end(),
-        synced_newly_covered_leaf_ids.begin(),
-        synced_newly_covered_leaf_ids.end()
-    );
-
-    g_instrumentation_runtime.mark_covered_leaf_paths(
-        synced_newly_covered_leaf_ids,
-        g_instrumentation_static
-    );
-    g_instrumentation_runtime.erase_covered_leaves(
-        synced_newly_covered_leaf_ids,
-        g_instrumentation_static
-    );
+    g_instrumentation_runtime.mark_covered_nodes(synced_newly_covered_all_ids);
+    if (!synced_newly_covered_leaf_ids.empty()) {
+        round_newly_covered_leaf_ids.insert(
+            round_newly_covered_leaf_ids.end(),
+            synced_newly_covered_leaf_ids.begin(),
+            synced_newly_covered_leaf_ids.end()
+        );
+        g_instrumentation_runtime.erase_covered_leaves(
+            synced_newly_covered_leaf_ids,
+            g_instrumentation_static
+        );
+    }
+    last_seen_covered_all_count += static_cast<std::uint64_t>(synced_newly_covered_all_ids.size());
     last_seen_covered_leaf_count += static_cast<std::uint64_t>(synced_newly_covered_leaf_ids.size());
 }
 

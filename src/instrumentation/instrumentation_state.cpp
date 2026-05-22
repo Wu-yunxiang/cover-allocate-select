@@ -18,26 +18,6 @@ void instrumentation_runtime_state::mark_covered_nodes(
     }
 }
 
-void instrumentation_runtime_state::mark_covered_leaf_paths(
-    const std::vector<std::uint32_t>& leaf_ids,
-    const instrumentation_static_state& static_state
-) {
-    for (std::uint32_t leaf_id : leaf_ids) {
-        if (covered_node_flags[leaf_id] != 0) {
-            continue;
-        }
-        const std::vector<std::uint32_t>& ancestors =
-            static_state.ancestor_nodes_by_leaf_id[leaf_id];
-        for (std::uint32_t node_id : ancestors) {
-            if (covered_node_flags[node_id] != 0) {
-                continue;
-            }
-            covered_node_flags[node_id] = 1;
-            covered_node_count += 1;
-        }
-    }
-}
-
 bool uncovered_leaves::erase_leaf(std::uint32_t leaf_id) {
     const std::uint32_t position = leaf_position_by_node_id[leaf_id];
     if (position == k_invalid_node_id) {

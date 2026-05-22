@@ -92,6 +92,7 @@ protected:
     std::unique_ptr<self_iterate_task> self_iterate_task_runner;
 
     // Coverage sync
+    std::uint64_t last_seen_covered_all_count = 0;
     std::uint64_t last_seen_covered_leaf_count = 0;
     std::vector<std::uint32_t> round_newly_covered_leaf_ids;
 

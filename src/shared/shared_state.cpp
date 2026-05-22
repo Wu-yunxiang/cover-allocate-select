@@ -27,6 +27,15 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
             offset += alignof(std::uint32_t) - remainder;
         }
     }
+    const std::uint64_t covered_all_order_offset = static_cast<std::uint64_t>(offset);
+
+    offset += sizeof(std::uint32_t) * static_cast<std::size_t>(total_all);
+    {
+        const std::size_t remainder = offset % alignof(std::uint32_t);
+        if (remainder != 0) {
+            offset += alignof(std::uint32_t) - remainder;
+        }
+    }
     const std::uint64_t covered_leaf_order_offset = static_cast<std::uint64_t>(offset);
 
     offset += sizeof(std::uint32_t) * static_cast<std::size_t>(total_leaf);
@@ -54,6 +63,7 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
 
     state->covered_all_offset = covered_all_offset;
     state->covered_all_count = 0;
+    state->covered_all_order_offset = covered_all_order_offset;
     state->covered_leaf_order_offset = covered_leaf_order_offset;
     state->covered_leaf_count = 0;
     state->target_history_offset = target_history_offset;
@@ -70,12 +80,15 @@ shared_state* shared_state::create_shared_mapping(std::uint64_t total_all, std::
 
     std::uint8_t* covered_all_bytes_ptr =
         reinterpret_cast<std::uint8_t*>(reinterpret_cast<char*>(state) + state->covered_all_offset);
+    std::uint32_t* covered_all_order_ptr =
+        reinterpret_cast<std::uint32_t*>(reinterpret_cast<char*>(state) + state->covered_all_order_offset);
     std::uint32_t* covered_leaf_order_ptr =
         reinterpret_cast<std::uint32_t*>(reinterpret_cast<char*>(state) + state->covered_leaf_order_offset);
     target_history_entry* target_history_ptr =
         reinterpret_cast<target_history_entry*>(reinterpret_cast<char*>(state) + state->target_history_offset);
 
     std::memset(covered_all_bytes_ptr, 0, covered_all_bytes);
+    std::memset(covered_all_order_ptr, 0, sizeof(std::uint32_t) * static_cast<std::size_t>(total_all));
     std::memset(covered_leaf_order_ptr, 0, sizeof(std::uint32_t) * static_cast<std::size_t>(total_leaf));
     for (std::uint64_t i = 0; i < total_all; ++i) {
         target_history_ptr[i] = target_history_entry {};
@@ -181,22 +194,43 @@ std::uint64_t shared_state::load_covered_leaf_count() const {
     return count;
 }
 
-void shared_state::load_newly_covered_leaf_ids_since(
-    std::uint64_t last_seen_count,
+void shared_state::load_newly_covered_ids_since(
+    std::uint64_t last_seen_covered_all_count,
+    std::vector<std::uint32_t>& out_all_ids,
+    std::uint64_t last_seen_covered_leaf_count,
     std::vector<std::uint32_t>& out_leaf_ids
 ) const {
-    const std::uint32_t* begin_ptr = nullptr;
-    std::size_t copy_count = 0;
+    const std::uint32_t* covered_all_begin_ptr = nullptr;
+    std::size_t covered_all_copy_count = 0;
+    const std::uint32_t* covered_leaf_begin_ptr = nullptr;
+    std::size_t covered_leaf_copy_count = 0;
+
     pthread_rwlock_rdlock(const_cast<pthread_rwlock_t*>(&coverage_lock));
+    const std::uint32_t* covered_all_order_ptr =
+        reinterpret_cast<const std::uint32_t*>(reinterpret_cast<const char*>(this) + covered_all_order_offset);
     const std::uint32_t* covered_leaf_order_ptr =
         reinterpret_cast<const std::uint32_t*>(reinterpret_cast<const char*>(this) + covered_leaf_order_offset);
-    const std::uint64_t current_count = covered_leaf_count;
-    begin_ptr = covered_leaf_order_ptr + last_seen_count;
-    copy_count = static_cast<std::size_t>(current_count - last_seen_count);
+    const std::uint64_t current_covered_all_count = covered_all_count;
+    const std::uint64_t current_covered_leaf_count = covered_leaf_count;
+    covered_all_begin_ptr = covered_all_order_ptr + last_seen_covered_all_count;
+    covered_all_copy_count = static_cast<std::size_t>(
+        current_covered_all_count - last_seen_covered_all_count
+    );
+    covered_leaf_begin_ptr = covered_leaf_order_ptr + last_seen_covered_leaf_count;
+    covered_leaf_copy_count = static_cast<std::size_t>(
+        current_covered_leaf_count - last_seen_covered_leaf_count
+    );
     pthread_rwlock_unlock(const_cast<pthread_rwlock_t*>(&coverage_lock));
 
-    // covered_leaf_order 只追加、不回写旧元素，所以在解锁后按当前区间复制是安全的。
-    out_leaf_ids.assign(begin_ptr, begin_ptr + copy_count);
+    // 两个顺序数组都只追加、不回写旧元素，所以在解锁后按当前区间复制是安全的。
+    out_all_ids.assign(
+        covered_all_begin_ptr,
+        covered_all_begin_ptr + covered_all_copy_count
+    );
+    out_leaf_ids.assign(
+        covered_leaf_begin_ptr,
+        covered_leaf_begin_ptr + covered_leaf_copy_count
+    );
 }
 
 std::uint64_t shared_state::load_covered_all_count() const {
@@ -214,6 +248,8 @@ std::uint32_t shared_state::mark_covered_all_and_append_leaf(
 
     std::uint8_t* covered_all_bytes_ptr =
         reinterpret_cast<std::uint8_t*>(reinterpret_cast<char*>(this) + covered_all_offset);
+    std::uint32_t* covered_all_order_ptr =
+        reinterpret_cast<std::uint32_t*>(reinterpret_cast<char*>(this) + covered_all_order_offset);
     std::uint32_t* covered_leaf_order_ptr =
         reinterpret_cast<std::uint32_t*>(reinterpret_cast<char*>(this) + covered_leaf_order_offset);
 
@@ -240,6 +276,7 @@ std::uint32_t shared_state::mark_covered_all_and_append_leaf(
         }
 
         covered_all_bytes_ptr[byte_index] |= bit_mask;
+        covered_all_order_ptr[covered_all_count] = covered_all_id;
         covered_all_count += 1;
         new_global_covered_count += 1;
     }
