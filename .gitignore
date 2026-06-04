@@ -1,2 +1,5 @@
 build/
 benchs/
+references/
+presentation/node_modules/
+presentation/package-lock.json
