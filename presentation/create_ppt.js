@@ -62,15 +62,15 @@ async function main() {
   let pres = new pptxgen();
   pres.layout = "LAYOUT_16x9";
   pres.author = "Yunxiang Wu";
-  pres.title = "CAS: \u8986\u76d6\u7387\u5bfc\u5411\u7684\u6d6e\u70b9\u8f93\u5165\u9009\u62e9";
+  pres.title = "CAS: 覆盖率导向的浮点输入选择";
 
   // ================================================================
-  // P1 \u2014 \u95ee\u9898\u5b9a\u4e49 (dark) \u2014 \u5d4c\u5957\u5206\u652f\u4ee3\u7801\u793a\u4f8b + \u8bf4\u660e
+  // P1 — 问题定义 (dark) — 嵌套分支代码示例 + 说明
   // ================================================================
   let s1 = pres.addSlide();
   s1.background = { color: C.darkBlue };
 
-  s1.addText("\u6d6e\u70b9\u51fd\u6570\u7684\u5206\u652f\u8986\u76d6\u95ee\u9898", {
+  s1.addText("浮点函数的分支覆盖问题", {
     x: 0.5, y: 0.3, w: 9.0, h: 0.6,
     fontSize: 32, fontFace: "Calibri", color: C.white, bold: true,
   });
@@ -80,7 +80,7 @@ async function main() {
     x: 0.5, y: 1.1, w: 4.5, h: 3.4,
     fill: { color: C.darkPanel }, rectRadius: 0.1, shadow: makeShadow(),
   });
-  s1.addText("\u4ee3\u7801\u793a\u4f8b", {
+  s1.addText("代码示例", {
     x: 0.7, y: 1.2, w: 4.1, h: 0.4,
     fontSize: 14, fontFace: "Calibri", color: C.mint, bold: true,
   });
@@ -97,12 +97,12 @@ async function main() {
     x: 5.2, y: 1.1, w: 4.3, h: 3.4,
     fill: { color: C.darkPanel }, rectRadius: 0.1, shadow: makeShadow(),
   });
-  s1.addText("\u5206\u652f\u6761\u4ef6\u5d4c\u5957 \u2192 \u8def\u5f84\u4f9d\u8d56", {
+  s1.addText("分支条件嵌套 → 路径依赖", {
     x: 5.4, y: 1.2, w: 3.9, h: 0.6,
     fontSize: 18, fontFace: "Calibri", color: C.mint, bold: true,
   });
   s1.addText(
-    "\u5185\u5c42\u5206\u652f\u7684\u53ef\u8fbe\u6027\u53d6\u51b3\u4e8e\u5916\u5c42\u6761\u4ef6\n\n\u4f8b\u5982\uff1a\u8fbe\u5230\u201cy < 1e-3\u201d\u9700\u8981\u5148\u6ee1\u8db3\u201cx > 0.5\u201d\n\n\u8981\u540c\u65f6\u6ee1\u8db3\u591a\u4e2a\u6761\u4ef6\n\u2192 \u968f\u673a\u91c7\u6837\u96be\u4ee5\u547d\u4e2d",
+    "内层分支的可达性取决于外层条件\n\n例如：达到“y < 1e-3”需要先满足“x > 0.5”\n\n要同时满足多个条件\n→ 随机采样难以命中",
     {
       x: 5.4, y: 1.9, w: 3.9, h: 2.2,
       fontSize: 14, fontFace: "Calibri", color: C.lightMint, lineSpacingMultiple: 1.35,
@@ -110,12 +110,12 @@ async function main() {
   );
 
   // ================================================================
-  // P2 \u2014 \u8d21\u732e\u70b9\u603b\u89c8 (light)
+  // P2 — 贡献点总览 (light)
   // ================================================================
   let s2 = pres.addSlide();
   s2.background = { color: C.cream };
 
-  s2.addText("\u8d21\u732e\u70b9\u603b\u89c8", {
+  s2.addText("贡献点总览", {
     x: 0.5, y: 0.3, w: 9.0, h: 0.6,
     fontSize: 32, fontFace: "Calibri", color: C.darkText, bold: true,
   });
@@ -125,22 +125,22 @@ async function main() {
     x: 2.5, y: 1.15, w: 5.0, h: 0.7,
     fill: { color: C.darkBlue }, rectRadius: 0.08, shadow: makeShadow(),
   });
-  s2.addText("C1: \u751f\u6210\u4e0e\u6c42\u89e3\u5206\u79bb \u2014 \u57fa\u4e8e\u8d28\u91cf\u8bc4\u4f30\u7684\u79cd\u5b50\u9009\u62e9", {
+  s2.addText("C1: 生成与求解分离 — 基于质量评估的种子选择", {
     x: 2.5, y: 1.15, w: 5.0, h: 0.7,
     fontSize: 15, fontFace: "Calibri", color: C.white, bold: true, align: "center", valign: "middle",
   });
 
   // Three branches
   const branches = [
-    { label: "\u751f\u6210\u7aef", color: C.midBlue, x: 0.5, y: 2.3, items: ["C2: \u5206\u7c7b\u8bed\u4e49\u503c + \u7ef4\u5ea6\u95f4\u5173\u8054"] },
-    { label: "\u6c42\u89e3\u7aef", color: C.teal, x: 3.6, y: 2.3, items: [
-      "C3: \u76ee\u6807\u9a71\u52a8\u6c42\u89e3",
-      "C4: \u5206\u652f\u68ee\u6797\u4e0e\u5206\u53c9\u70b9\u8ddd\u79bb\u5ea6\u91cf",
-      "C5: ULP \u7ea7\u7cbe\u4fee"
+    { label: "生成端", color: C.midBlue, x: 0.5, y: 2.3, items: ["C2: 优化输入生成器（数值分类 + 维度间关联）"] },
+    { label: "求解端", color: C.teal, x: 3.6, y: 2.3, items: [
+      "C3: 目标驱动求解",
+      "C4: 建立分支森林模型与定义目标覆盖差距",
+      "C5: 突破求解器精度局限的 ULP 级精修策略"
     ]},
-    { label: "\u7cfb\u7edf\u5c42", color: C.accent, x: 6.7, y: 2.3, items: [
-      "C6: \u81ea\u9002\u5e94\u65f6\u95f4\u5206\u914d",
-      "C7: \u8f6e\u6b21(\u751f\u6210+\u6c42\u89e3)\u5e76\u53d1\u67b6\u6784"
+    { label: "系统层", color: C.accent, x: 6.7, y: 2.3, items: [
+      "C6: 自适应时间分配",
+      "C7: 轮次(生成+求解)并发架构"
     ]},
   ];
 
@@ -171,13 +171,13 @@ async function main() {
   });
 
   // ================================================================
-  // P3 \u2014 C1: \u751f\u6210\u4e0e\u6c42\u89e3\u5206\u79bb
+  // P3 — C1: 生成与求解分离
   // ================================================================
   let s3 = pres.addSlide();
   s3.background = { color: C.cream };
 
   s3.addImage({ data: icons.branchMint, x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
-  s3.addText("C1: \u751f\u6210\u4e0e\u6c42\u89e3\u5206\u79bb", {
+  s3.addText("C1: 生成与求解分离", {
     x: 1.1, y: 0.25, w: 8.4, h: 0.55,
     fontSize: 28, fontFace: "Calibri", color: C.darkText, bold: true, valign: "middle",
   });
@@ -187,17 +187,17 @@ async function main() {
     x: 0.5, y: 1.1, w: 9.0, h: 1.8,
     fill: { color: C.white }, shadow: makeShadow(),
   });
-  s3.addText("CoverMe \u7684\u95ee\u9898", {
+  s3.addText("CoverMe 的问题", {
     x: 0.7, y: 1.2, w: 8.6, h: 0.4,
     fontSize: 17, fontFace: "Calibri", color: C.red, bold: true,
   });
   const c1p = [
-    "\u6c42\u89e3\u5305\u542b\u6570\u767e\u6b21\u8bc4\u4f30 \u2192 \u8d77\u70b9\u5dee\u5219\u6d6a\u8d39\u4e25\u91cd",
-    "\u751f\u6210 (get_float) \u76f4\u63a5\u9001\u5165\u6c42\u89e3 \u2192 \u65e0\u8d28\u91cf\u95e8\u63a7",
+    "求解包含数百次评估 → 起点差则浪费严重",
+    "生成 (get_float) 直接送入求解 → 无质量门控",
   ];
   c1p.forEach((txt, i) => {
     s3.addText([
-      { text: "\u2022 ", options: { color: C.red, bold: true, fontSize: 14 } },
+      { text: "• ", options: { color: C.red, bold: true, fontSize: 14 } },
       { text: txt, options: { color: C.darkText, fontSize: 14 } },
     ], {
       x: 0.8, y: 1.75 + i * 0.5, w: 8.4, h: 0.4,
@@ -210,19 +210,19 @@ async function main() {
     x: 0.5, y: 3.1, w: 9.0, h: 2.2,
     fill: { color: C.white }, shadow: makeShadow(),
   });
-  s3.addText("\u6211\u4eec\u7684\u601d\u8def", {
+  s3.addText("我们的思路", {
     x: 0.7, y: 3.2, w: 8.6, h: 0.4,
     fontSize: 17, fontFace: "Calibri", color: C.accentDark, bold: true,
   });
   const c1a = [
-    "\u751f\u6210\u79cd\u5b50 \u2192 \u8bc4\u4f30\u5bf9\u672a\u8986\u76d6\u5206\u652f\u7684\u8d28\u91cf \u2192 \u8bc4\u5206",
-    "\u9009\u62e9\u6700\u9ad8\u8bc4\u5206\u79cd\u5b50\u4f5c\u4e3a\u6c42\u89e3\u8d77\u70b9",
-    "\u751f\u6210\u9636\u6bb5\uff1a\u80fd\u5feb\u901f\u8986\u76d6\u7b80\u5355\u5206\u652f",
-    "\u7cbe\u9009\u79cd\u5b50\u8fdb\u5165\u6c42\u89e3\uff1a\u66f4\u63a5\u8fd1\u8fb9\u754c \u2192 \u6210\u529f\u7387\u66f4\u9ad8",
+    "生成种子 → 评估对未覆盖分支的质量 → 评分",
+    "选择最高评分种子作为求解起点",
+    "生成阶段：能快速覆盖简单分支",
+    "精选种子进入求解：更接近边界 → 成功率更高",
   ];
   c1a.forEach((txt, i) => {
     s3.addText([
-      { text: "\u2022 ", options: { color: C.mint, bold: true, fontSize: 14 } },
+      { text: "• ", options: { color: C.mint, bold: true, fontSize: 14 } },
       { text: txt, options: { color: C.darkText, fontSize: 14 } },
     ], {
       x: 0.8, y: 3.75 + i * 0.4, w: 8.4, h: 0.35,
@@ -231,13 +231,13 @@ async function main() {
   });
 
   // ================================================================
-  // P4 \u2014 C2: \u5360\u4f4d\u9875
+  // P4 — C2: 占位页
   // ================================================================
   let s4 = pres.addSlide();
   s4.background = { color: C.cream };
 
   s4.addImage({ data: icons.random, x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
-  s4.addText("C2: \u5206\u7c7b\u8bed\u4e49\u503c + \u7ef4\u5ea6\u95f4\u5173\u8054", {
+  s4.addText("C2: 优化输入生成器（数值分类 + 维度间关联）", {
     x: 1.1, y: 0.25, w: 8.4, h: 0.55,
     fontSize: 28, fontFace: "Calibri", color: C.darkText, bold: true, valign: "middle",
   });
@@ -246,67 +246,67 @@ async function main() {
     x: 2.0, y: 1.8, w: 6.0, h: 2.0,
     fill: { color: C.white }, rectRadius: 0.12, shadow: makeShadow(),
   });
-  s4.addText("\u6309 IEEE 754 \u8bed\u4e49\u7c7b\u522b\u5bf9\u6d6e\u70b9\u503c\u5206\u7c7b\uff0c\u4e00\u7ec4\u8f93\u5165\u5185\u7ef4\u5ea6\u95f4\u4fdd\u7559\u5173\u8054", {
+  s4.addText("按 IEEE 754 语义类别生成浮点值，维度间保留关联", {
     x: 2.2, y: 1.9, w: 5.6, h: 1.0,
     fontSize: 16, fontFace: "Calibri", color: C.darkText, align: "center", lineSpacingMultiple: 1.3,
   });
-  s4.addText("\uff08\u5f85\u8865\u5145\uff09", {
+  s4.addText("（待补充）", {
     x: 2.2, y: 3.0, w: 5.6, h: 0.6,
     fontSize: 14, fontFace: "Calibri", color: C.midText, align: "center",
   });
 
   // ================================================================
-  // P5 \u2014 C3: \u76ee\u6807\u9a71\u52a8\u6c42\u89e3
+  // P5 — C3: 目标驱动求解
   // ================================================================
   let s5 = pres.addSlide();
   s5.background = { color: C.cream };
 
   s5.addImage({ data: icons.crosshair, x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
-  s5.addText("C3: \u76ee\u6807\u9a71\u52a8\u6c42\u89e3", {
+  s5.addText("C3: 目标驱动求解", {
     x: 1.1, y: 0.25, w: 8.4, h: 0.55,
     fontSize: 28, fontFace: "Calibri", color: C.darkText, bold: true, valign: "middle",
   });
 
-  // Problem \u2014 top half
+  // Problem — top half
   s5.addShape(pres.shapes.RECTANGLE, {
     x: 0.5, y: 1.1, w: 9.0, h: 1.9,
     fill: { color: C.white }, shadow: makeShadow(),
   });
-  s5.addText("CoverMe \u7684\u95ee\u9898", {
+  s5.addText("CoverMe 的问题", {
     x: 0.7, y: 1.2, w: 8.6, h: 0.4,
     fontSize: 17, fontFace: "Calibri", color: C.red, bold: true,
   });
   s5.addText(
-    "\u4f18\u5316\u5668\u6ca1\u6709\u56fa\u5b9a\u76ee\u6807\uff1a\u6bcf\u6b21\u8bc4\u4f30\u8fd4\u56de\u8def\u5f84\u4e0a\u6700\u540e\u4e00\u4e2a\u672a\u8986\u76d6\u5206\u652f\u3002\u76ee\u6807\u5206\u652f\u5728\u8bc4\u4f30\u95f4\u53ef\u80fd\u6f02\u79fb \u2192 \u4f18\u5316\u5668\u65e0\u6cd5\u5411\u5355\u4e2a\u7ea6\u675f\u6536\u655b\u3002",
+    "优化器没有固定目标：每次评估返回路径上最后一个未覆盖分支。目标分支在评估间可能漂移 → 优化器无法向单个约束收敛。",
     {
       x: 0.7, y: 1.7, w: 8.6, h: 1.1,
       fontSize: 14, fontFace: "Calibri", color: C.darkText, lineSpacingMultiple: 1.3,
     }
   );
 
-  // Approach \u2014 bottom left
+  // Approach — bottom left
   s5.addShape(pres.shapes.RECTANGLE, {
     x: 0.5, y: 3.2, w: 4.5, h: 2.2,
     fill: { color: C.white }, shadow: makeShadow(),
   });
-  s5.addText("\u6211\u4eec\u7684\u65b9\u6cd5", {
+  s5.addText("我们的方法", {
     x: 0.7, y: 3.3, w: 4.1, h: 0.4,
     fontSize: 17, fontFace: "Calibri", color: C.accentDark, bold: true,
   });
   s5.addText(
-    "\u8fdb\u5165\u6c42\u89e3\u524d\u56fa\u5b9a\u4e00\u4e2a\u8986\u76d6\u76ee\u6807\uff08\u5355\u4e2a\u672a\u8986\u76d6\u53f6\u8282\u70b9\uff09\u3002\u6bcf\u6b21\u8bc4\u4f30\u7684\u8ddd\u79bb\u5ea6\u91cf\u6307\u5411\u540c\u4e00\u76ee\u6807 \u2192 \u4f18\u5316\u5668\u53ef\u6536\u655b\u3002",
+    "进入求解前固定一个覆盖目标（单个未覆盖叶节点）。每次评估的目标覆盖差距指向同一目标 → 优化器可收敛。",
     {
       x: 0.7, y: 3.8, w: 4.1, h: 1.4,
       fontSize: 14, fontFace: "Calibri", color: C.darkText, lineSpacingMultiple: 1.3,
     }
   );
 
-  // Visual comparison \u2014 bottom right
+  // Visual comparison — bottom right
   s5.addShape(pres.shapes.RECTANGLE, {
     x: 5.2, y: 3.2, w: 4.3, h: 2.2,
     fill: { color: C.darkPanel }, rectRadius: 0.1, shadow: makeShadow(),
   });
-  s5.addText("\u65e0\u76ee\u6807\uff1a\u6f02\u79fb", {
+  s5.addText("无目标：漂移", {
     x: 5.4, y: 3.35, w: 3.9, h: 0.35,
     fontSize: 14, fontFace: "Calibri", color: C.red, bold: true,
   });
@@ -314,11 +314,11 @@ async function main() {
     x: 5.8, y: 3.9, w: 3.0, h: 0,
     line: { color: C.red, width: 2, dashType: "dash" },
   });
-  s5.addText("\u2190 \u2192 \u2190 \u6f02\u79fb", {
+  s5.addText("← → ← 漂移", {
     x: 6.0, y: 4.05, w: 2.6, h: 0.35,
     fontSize: 12, fontFace: "Calibri", color: C.lightText, align: "center",
   });
-  s5.addText("\u6709\u76ee\u6807\uff1a\u6536\u655b", {
+  s5.addText("有目标：收敛", {
     x: 5.4, y: 4.45, w: 3.9, h: 0.35,
     fontSize: 14, fontFace: "Calibri", color: C.mint, bold: true,
   });
@@ -326,21 +326,21 @@ async function main() {
     x: 5.8, y: 5.0, w: 2.5, h: 0,
     line: { color: C.mint, width: 2 },
   });
-  s5.addText("\u2192 \u76ee\u6807 \u2713", {
+  s5.addText("→ 目标 ✓", {
     x: 6.0, y: 5.05, w: 2.6, h: 0.35,
     fontSize: 12, fontFace: "Calibri", color: C.mint, align: "center", bold: true,
   });
 
   // ================================================================
-  // P6 \u2014 C4: \u5206\u652f\u68ee\u6797\u4e0e\u5206\u53c9\u70b9\u8ddd\u79bb\u5ea6\u91cf
+  // P6 — C4: 建立分支森林模型与定义目标覆盖差距
   // ================================================================
   let s6 = pres.addSlide();
   s6.background = { color: C.cream };
 
   s6.addImage({ data: icons.tree, x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
-  s6.addText("C4: \u5206\u652f\u68ee\u6797\u4e0e\u5206\u53c9\u70b9\u8ddd\u79bb\u5ea6\u91cf", {
+  s6.addText("C4: 建立分支森林模型与定义目标覆盖差距", {
     x: 1.1, y: 0.25, w: 8.4, h: 0.55,
-    fontSize: 28, fontFace: "Calibri", color: C.darkText, bold: true, valign: "middle",
+    fontSize: 26, fontFace: "Calibri", color: C.darkText, bold: true, valign: "middle",
   });
 
   // Left: explanation
@@ -348,91 +348,192 @@ async function main() {
     x: 0.5, y: 1.1, w: 4.8, h: 4.2,
     fill: { color: C.white }, shadow: makeShadow(),
   });
-  s6.addText("\u5206\u652f\u5d4c\u5957\u5efa\u6a21\u4e3a\u68ee\u6797", {
+  s6.addText("建立分支森林模型", {
     x: 0.7, y: 1.2, w: 4.4, h: 0.45,
     fontSize: 16, fontFace: "Calibri", color: C.accentDark, bold: true,
   });
 
   const forestPoints = [
-    "\u6bcf\u4e2a\u8282\u70b9 = (\u6761\u4ef6, \u771f\u503c\u65b9\u5411)",
-    "\u53f6\u8282\u70b9 = \u5206\u652f\u8986\u76d6\u76ee\u6807",
-    "\u4e24\u4e2a\u8f93\u5165\u8def\u5f84\u7684\u5206\u53c9\u70b9\u5373 LCA",
-    "\u8ddd\u79bb = (depth_diff, flip_distance)",
-    "depth_diff = \u76ee\u6807\u6bd4\u5f53\u524d\u6df1\u5165\u7684\u5c42\u6570",
-    "flip_distance = \u5728 LCA \u5904\u7ffb\u8f6c\u5206\u652f\u5224\u65ad\u6240\u9700\u7684\u503c\u5dee\u8ddd",
-    "\u91cf\u5316\u4e86\u300c\u5f53\u524d\u8f93\u5165\u79bb\u8986\u76d6\u76ee\u6807\u8fd8\u5dee\u591a\u8fdc\u300d",
+    "每个节点 = (条件, 真值方向)",
+    "叶节点 = 覆盖目标",
+    "输入执行 → 森林中留下路径",
+    "分岔节点 = 路径上离覆盖目标最近的节点",
+    "目标覆盖差距 = (额外条件数, 条件翻转距)",
+    "  额外条件数 = 覆盖目标比分岔节点深入的层数",
+    "  条件翻转距 = 在分岔节点处翻转分支判断所需的值差距",
   ];
   forestPoints.forEach((txt, i) => {
+    const isIndented = txt.startsWith("  ");
     s6.addText(txt, {
-      x: 0.75, y: 1.8 + i * 0.48, w: 4.3, h: 0.42,
-      fontSize: 12.5, fontFace: "Calibri", color: C.darkText,
+      x: isIndented ? 1.0 : 0.75, y: 1.8 + i * 0.42, w: isIndented ? 4.05 : 4.3, h: 0.38,
+      fontSize: 12.5, fontFace: "Calibri", color: isIndented ? C.midText : C.darkText,
     });
   });
+  s6.addText("量化了「当前输入离覆盖目标还差多远」", {
+    x: 0.75, y: 4.85, w: 4.3, h: 0.35,
+    fontSize: 12, fontFace: "Calibri", color: C.midText, italic: true,
+  });
 
-  // Right: Code-to-forest diagram
+  // Right: Code + Tree + Example
   s6.addShape(pres.shapes.RECTANGLE, {
     x: 5.5, y: 1.1, w: 4.0, h: 4.2,
     fill: { color: C.darkPanel }, rectRadius: 0.1, shadow: makeShadow(),
   });
-  s6.addText("\u4ee3\u7801 \u2192 \u68ee\u6797", {
-    x: 5.7, y: 1.2, w: 3.6, h: 0.4,
-    fontSize: 16, fontFace: "Calibri", color: C.mint, bold: true, align: "center",
+
+  s6.addText("代码 → 森林", {
+    x: 5.7, y: 1.15, w: 3.6, h: 0.3,
+    fontSize: 14, fontFace: "Calibri", color: C.mint, bold: true, align: "center",
   });
 
-  s6.addText(
-    "if (x > 0.5) {\n  if (y < 1e-3)\n    return 1.0;\n  else return 2.0;\n} else return 0.0;",
-    {
-      x: 5.8, y: 1.65, w: 3.4, h: 0.9,
-      fontSize: 11, fontFace: "Consolas", color: C.lightMint,
-    }
-  );
+  // Code (no ①②)
+  s6.addText("if (x > 0.5) {\n  if (y < 1e-3) L1\n  else L2\n} else L3", {
+    x: 5.8, y: 1.5, w: 3.4, h: 0.85,
+    fontSize: 11, fontFace: "Consolas", color: C.lightMint, lineSpacingMultiple: 1.15,
+  });
 
-  s6.addText(
-    "(x>0.5,T)\u2500\u2500(y<1e-3,T)\u2192L1\n         \u2514\u2500(y<1e-3,F)\u2192L2\n(x>0.5,F)\u2192L3",
-    {
-      x: 5.7, y: 2.7, w: 3.6, h: 1.0,
-      fontSize: 11, fontFace: "Consolas", color: C.lightMint, align: "left",
-    }
-  );
+  // ── Tree diagram (no T/F labels, nodes show (条件,真值方向)) ──
+  // All LINE w/h are positive to avoid rendering bugs.
 
-  s6.addText("x=0.6, y=0.005\u2192L2\n\u76ee\u6807L1: LCA=(y<1e-3)\nflip=|0.005\u22120.001|=0.004", {
-    x: 5.7, y: 3.85, w: 3.6, h: 1.2,
-    fontSize: 11.5, fontFace: "Calibri", color: C.mint, bold: true,
+  // Row 0: root nodes
+  // (x>0.5,T)
+  s6.addShape(pres.shapes.RECTANGLE, {
+    x: 5.95, y: 2.5, w: 1.4, h: 0.28,
+    fill: { color: C.midBlue }, rectRadius: 0.06,
+  });
+  s6.addText("(x>0.5,T)", {
+    x: 5.95, y: 2.5, w: 1.4, h: 0.28,
+    fontSize: 9.5, fontFace: "Calibri", color: C.white, bold: true, align: "center", valign: "middle",
+  });
+
+  // (x>0.5,F)
+  s6.addShape(pres.shapes.RECTANGLE, {
+    x: 8.1, y: 2.5, w: 1.4, h: 0.28,
+    fill: { color: C.midBlue }, rectRadius: 0.06,
+  });
+  s6.addText("(x>0.5,F)", {
+    x: 8.1, y: 2.5, w: 1.4, h: 0.28,
+    fontSize: 9.5, fontFace: "Calibri", color: C.white, bold: true, align: "center", valign: "middle",
+  });
+
+  // Connector: (x>0.5,T) → children
+  // vertical drop from parent center
+  s6.addShape(pres.shapes.LINE, { x: 6.65, y: 2.78, w: 0, h: 0.12, line: { color: C.lightMint, width: 1.2 } });
+  // horizontal bar
+  s6.addShape(pres.shapes.LINE, { x: 6.4, y: 2.9, w: 1.65, h: 0, line: { color: C.lightMint, width: 1.2 } });
+  // left drop to (y<1e-3,T)
+  s6.addShape(pres.shapes.LINE, { x: 6.4, y: 2.9, w: 0, h: 0.2, line: { color: C.lightMint, width: 1.2 } });
+  // right drop to (y<1e-3,F)
+  s6.addShape(pres.shapes.LINE, { x: 8.05, y: 2.9, w: 0, h: 0.2, line: { color: C.lightMint, width: 1.2 } });
+
+  // Connector: (x>0.5,F) → L3
+  s6.addShape(pres.shapes.LINE, { x: 8.8, y: 2.78, w: 0, h: 0.62, line: { color: C.lightMint, width: 1.2 } });
+
+  // Row 1: inner nodes + L3
+  // (y<1e-3,T)
+  s6.addShape(pres.shapes.RECTANGLE, {
+    x: 5.65, y: 3.1, w: 1.5, h: 0.28,
+    fill: { color: C.midBlue }, rectRadius: 0.06,
+  });
+  s6.addText("(y<1e-3,T)", {
+    x: 5.65, y: 3.1, w: 1.5, h: 0.28,
+    fontSize: 9.5, fontFace: "Calibri", color: C.white, bold: true, align: "center", valign: "middle",
+  });
+
+  // (y<1e-3,F) — fork node (mint highlight)
+  s6.addShape(pres.shapes.RECTANGLE, {
+    x: 7.3, y: 3.1, w: 1.5, h: 0.28,
+    fill: { color: C.mint }, rectRadius: 0.06,
+  });
+  s6.addText("(y<1e-3,F)", {
+    x: 7.3, y: 3.1, w: 1.5, h: 0.28,
+    fontSize: 9.5, fontFace: "Calibri", color: C.darkPanel, bold: true, align: "center", valign: "middle",
+  });
+
+  // L3
+  s6.addShape(pres.shapes.RECTANGLE, {
+    x: 8.55, y: 3.4, w: 0.5, h: 0.24,
+    fill: { color: C.midBlue }, rectRadius: 0.04,
+  });
+  s6.addText("L3", {
+    x: 8.55, y: 3.4, w: 0.5, h: 0.24,
+    fontSize: 10, fontFace: "Calibri", color: C.white, align: "center", valign: "middle",
+  });
+
+  // "分岔节点" label below fork node
+  s6.addText("← 分岔节点", {
+    x: 8.85, y: 3.13, w: 0.65, h: 0.22,
+    fontSize: 8.5, fontFace: "Calibri", color: C.mint, valign: "middle",
+  });
+
+  // Connector: (y<1e-3,T) → L1★
+  s6.addShape(pres.shapes.LINE, { x: 6.4, y: 3.38, w: 0, h: 0.32, line: { color: C.lightMint, width: 1.2 } });
+  // Connector: (y<1e-3,F) → L2
+  s6.addShape(pres.shapes.LINE, { x: 8.05, y: 3.38, w: 0, h: 0.32, line: { color: C.lightMint, width: 1.2 } });
+
+  // Row 2: leaf nodes
+  // L1 ★ (target, mint)
+  s6.addShape(pres.shapes.RECTANGLE, {
+    x: 6.1, y: 3.7, w: 0.6, h: 0.24,
+    fill: { color: C.mint }, rectRadius: 0.04,
+  });
+  s6.addText("L1 ★", {
+    x: 6.1, y: 3.7, w: 0.6, h: 0.24,
+    fontSize: 10, fontFace: "Calibri", color: C.darkPanel, bold: true, align: "center", valign: "middle",
+  });
+
+  // L2
+  s6.addShape(pres.shapes.RECTANGLE, {
+    x: 7.8, y: 3.7, w: 0.45, h: 0.24,
+    fill: { color: C.midBlue }, rectRadius: 0.04,
+  });
+  s6.addText("L2", {
+    x: 7.8, y: 3.7, w: 0.45, h: 0.24,
+    fontSize: 10, fontFace: "Calibri", color: C.white, align: "center", valign: "middle",
+  });
+
+  // Calculation example (using new terminology)
+  s6.addText("x=0.6, y=0.005 → 沿路径到达 L2\n覆盖目标: L1\n分岔节点: (y<1e-3)\n目标覆盖差距 = (额外条件数=0, 条件翻转距=0.004)", {
+    x: 5.7, y: 4.15, w: 3.6, h: 1.0,
+    fontSize: 10.5, fontFace: "Calibri", color: C.lightMint, bold: true, lineSpacingMultiple: 1.2,
   });
 
   // ================================================================
-  // P7 \u2014 C5: ULP \u7ea7\u7cbe\u4fee \u2014 \u5360\u4f4d\u9875
+  // P7 — C5: ULP 级精修 — 占位页
   // ================================================================
   let s7 = pres.addSlide();
   s7.background = { color: C.cream };
 
   s7.addImage({ data: icons.microscope, x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
-  s7.addText("C5: ULP \u7ea7\u7cbe\u4fee", {
+  s7.addText("C5: 突破求解器精度局限的 ULP 级精修策略", {
     x: 1.1, y: 0.25, w: 8.4, h: 0.55,
     fontSize: 28, fontFace: "Calibri", color: C.darkText, bold: true, valign: "middle",
   });
 
   s7.addShape(pres.shapes.RECTANGLE, {
-    x: 2.0, y: 1.8, w: 6.0, h: 2.0,
+    x: 2.0, y: 1.8, w: 6.0, h: 2.3,
     fill: { color: C.white }, rectRadius: 0.12, shadow: makeShadow(),
   });
-  s7.addText("ULP \u7ea7\u7cbe\u4fee\uff1a\u5f53\u6c42\u89e3\u5668\u7cbe\u5ea6\u4e0d\u8db3\u4ee5\u8986\u76d6\u76ee\u6807\u5206\u652f\u65f6\uff0c\u901a\u8fc7\u9010\u4f4d\u5fae\u8c03\u7a81\u7834\u7cbe\u5ea6\u5c40\u9650", {
+  s7.addText("当求解器精度不足以覆盖目标分支时，通过 ULP 级精修策略突破精度局限", {
     x: 2.2, y: 1.9, w: 5.6, h: 1.0,
     fontSize: 15, fontFace: "Calibri", color: C.darkText, align: "center", lineSpacingMultiple: 1.3,
   });
-  s7.addText("\uff08\u5f85\u8865\u5145\uff09", {
-    x: 2.2, y: 3.0, w: 5.6, h: 0.6,
+  s7.addText("ULP (Unit in the Last Place)：浮点数可表示的最小精度差", {
+    x: 2.2, y: 2.95, w: 5.6, h: 0.45,
+    fontSize: 12, fontFace: "Calibri", color: C.midText, align: "center",
+  });
+  s7.addText("（待补充）", {
+    x: 2.2, y: 3.5, w: 5.6, h: 0.5,
     fontSize: 14, fontFace: "Calibri", color: C.midText, align: "center",
   });
 
   // ================================================================
-  // P8 \u2014 C6: \u81ea\u9002\u5e94\u751f\u6210/\u6c42\u89e3\u65f6\u95f4\u5206\u914d
+  // P8 — C6: 自适应生成/求解时间分配
   // ================================================================
   let s8 = pres.addSlide();
   s8.background = { color: C.cream };
 
   s8.addImage({ data: icons.balance, x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
-  s8.addText("C6: \u81ea\u9002\u5e94\u751f\u6210/\u6c42\u89e3\u65f6\u95f4\u5206\u914d", {
+  s8.addText("C6: 自适应生成/求解时间分配", {
     x: 1.1, y: 0.25, w: 8.4, h: 0.55,
     fontSize: 28, fontFace: "Calibri", color: C.darkText, bold: true, valign: "middle",
   });
@@ -442,28 +543,28 @@ async function main() {
     x: 0.5, y: 1.1, w: 9.0, h: 1.6,
     fill: { color: C.white }, shadow: makeShadow(),
   });
-  s8.addText("\u4e3a\u4ec0\u4e48\u9700\u8981\u81ea\u9002\u5e94\uff1f", {
+  s8.addText("为什么需要自适应？", {
     x: 0.7, y: 1.2, w: 8.6, h: 0.4,
     fontSize: 17, fontFace: "Calibri", color: C.accentDark, bold: true,
   });
-  s8.addText("\u4e0d\u540c\u7a0b\u5e8f\u9700\u8981\u4e0d\u540c\u7684\u751f\u6210/\u6c42\u89e3\u6bd4\u4f8b\u3002\u56fa\u5b9a\u5206\u914d\u4e0d\u5168\u5c40\u6700\u4f18\uff1a\u6709\u7684\u7a0b\u5e8f\u9700\u8981\u66f4\u591a\u751f\u6210\u79cd\u5b50\uff0c\u6709\u7684\u9700\u8981\u66f4\u591a\u6c42\u89e3\u65f6\u95f4\u3002\u540c\u4e00\u7a0b\u5e8f\u5728\u4e0d\u540c\u8986\u76d6\u9636\u6bb5\u9700\u8981\u7684\u751f\u6210/\u6c42\u89e3\u6bd4\u4f8b\u4e5f\u53ef\u80fd\u4e0d\u540c\u3002", {
+  s8.addText("不同程序需要不同的生成/求解比例。固定分配不全局最优：有的程序需要更多生成种子，有的需要更多求解时间。同一程序在不同覆盖阶段需要的生成/求解比例也可能不同。", {
     x: 0.7, y: 1.6, w: 8.6, h: 0.9,
     fontSize: 14, fontFace: "Calibri", color: C.darkText, lineSpacingMultiple: 1.25,
   });
 
-  // A/B mechanism \u2014 simplified
-  s8.addText("A/B \u5b9e\u9a8c\u673a\u5236", {
+  // A/B mechanism — simplified
+  s8.addText("A/B 实验机制", {
     x: 0.7, y: 2.95, w: 4.3, h: 0.35,
     fontSize: 15, fontFace: "Calibri", color: C.accentDark, bold: true,
   });
   const abPoints = [
-    "\u6bcf\u4e24\u8f6e\uff1a\u8fd0\u884c\u5f53\u524d\u65b9\u6848(A)\u4e0e\u5019\u9009\u65b9\u6848(B)",
-    "\u82e5 B \u66f4\u4f18\u5219\u53d1\u5e03\u65b0\u65b9\u6848",
-    "\u6b65\u957f\u81ea\u9002\u5e94\u8c03\u6574",
+    "每两轮：运行当前方案(A)与候选方案(B)",
+    "若 B 更优则发布新方案",
+    "步长自适应调整",
   ];
   abPoints.forEach((txt, i) => {
     s8.addText([
-      { text: "\u2022 ", options: { color: C.accent, bold: true, fontSize: 13 } },
+      { text: "• ", options: { color: C.accent, bold: true, fontSize: 13 } },
       { text: txt, options: { color: C.darkText, fontSize: 13 } },
     ], {
       x: 0.7, y: 3.35 + i * 0.45, w: 4.5, h: 0.4,
@@ -476,16 +577,16 @@ async function main() {
     x: 5.5, y: 2.85, w: 4.0, h: 2.45,
     fill: { color: C.darkPanel }, rectRadius: 0.1, shadow: makeShadow(),
   });
-  s8.addText("\u751f\u6210/\u6c42\u89e3\u6bd4\u4f8b\u968f\u8f6e\u6b21\u53d8\u5316", {
+  s8.addText("生成/求解比例随轮次变化", {
     x: 5.7, y: 2.95, w: 3.6, h: 0.3,
     fontSize: 12, fontFace: "Calibri", color: C.mint, bold: true, align: "center",
   });
 
   // Legend clearly placed inside panel at top
   s8.addShape(pres.shapes.RECTANGLE, { x: 5.85, y: 3.35, w: 0.25, h: 0.2, fill: { color: C.mint } });
-  s8.addText("\u751f\u6210", { x: 6.15, y: 3.3, w: 0.8, h: 0.3, fontSize: 10, fontFace: "Calibri", color: C.mint });
+  s8.addText("生成", { x: 6.15, y: 3.3, w: 0.8, h: 0.3, fontSize: 10, fontFace: "Calibri", color: C.mint });
   s8.addShape(pres.shapes.RECTANGLE, { x: 7.1, y: 3.35, w: 0.25, h: 0.2, fill: { color: C.midBlue } });
-  s8.addText("\u6c42\u89e3", { x: 7.4, y: 3.3, w: 0.8, h: 0.3, fontSize: 10, fontFace: "Calibri", color: C.midBlue });
+  s8.addText("求解", { x: 7.4, y: 3.3, w: 0.8, h: 0.3, fontSize: 10, fontFace: "Calibri", color: C.midBlue });
 
   const rounds = [
     { gen: 60, slv: 30 }, { gen: 55, slv: 35 }, { gen: 50, slv: 40 }, { gen: 50, slv: 40 },
@@ -505,16 +606,16 @@ async function main() {
     s8.addShape(pres.shapes.RECTANGLE, { x: bx, y: barBaseY - genH, w: barW, h: genH, fill: { color: C.mint } });
     s8.addShape(pres.shapes.RECTANGLE, { x: bx, y: barBaseY - genH - slvH, w: barW, h: slvH, fill: { color: C.midBlue } });
   });
-  s8.addText("\u8f6e\u6b21 \u2192", { x: 5.8, y: 4.92, w: 3.5, h: 0.3, fontSize: 10, fontFace: "Calibri", color: C.lightText, align: "center" });
+  s8.addText("轮次 →", { x: 5.8, y: 4.92, w: 3.5, h: 0.3, fontSize: 10, fontFace: "Calibri", color: C.lightText, align: "center" });
 
   // ================================================================
-  // P9 \u2014 C7: \u8f6e\u6b21\uff08\u751f\u6210+\u6c42\u89e3\uff09\u5e76\u53d1\u67b6\u6784
+  // P9 — C7: 轮次（生成+求解）并发架构
   // ================================================================
   let s9 = pres.addSlide();
   s9.background = { color: C.cream };
 
   s9.addImage({ data: icons.server, x: 0.5, y: 0.25, w: 0.5, h: 0.5 });
-  s9.addText("C7: \u8f6e\u6b21\uff08\u751f\u6210+\u6c42\u89e3\uff09\u5e76\u53d1\u67b6\u6784", {
+  s9.addText("C7: 轮次（生成+求解）并发架构", {
     x: 1.1, y: 0.25, w: 8.4, h: 0.55,
     fontSize: 28, fontFace: "Calibri", color: C.darkText, bold: true, valign: "middle",
   });
@@ -524,12 +625,12 @@ async function main() {
     x: 0.5, y: 1.1, w: 4.3, h: 2.0,
     fill: { color: C.white }, shadow: makeShadow(),
   });
-  s9.addText("\u6734\u7d20\u5e76\u53d1\u7684\u95ee\u9898", {
+  s9.addText("朴素并发的问题", {
     x: 0.7, y: 1.2, w: 3.9, h: 0.4,
     fontSize: 15, fontFace: "Calibri", color: C.red, bold: true,
   });
   s9.addText(
-    "\u6309\u4efb\u52a1\u89d2\u8272\u5206\u79bb\u8fdb\u7a0b\uff08\u751f\u6210\u8fdb\u7a0b vs \u6c42\u89e3\u8fdb\u7a0b\uff09\u2192 \u5171\u4eab\u4f18\u5148\u961f\u5217 \u2192 \u6bcf\u6b21\u751f\u6210\u8bc4\u4f30\u90fd\u5199\u5165\u961f\u5217 \u2192 \u9ad8\u9891\u6570\u636e\u7ade\u4e89\u3002",
+    "按任务角色分离进程（生成进程 vs 求解进程）→ 共享优先队列 → 每次生成评估都写入队列 → 高频数据竞争。",
     {
       x: 0.7, y: 1.65, w: 3.9, h: 1.2,
       fontSize: 13, fontFace: "Calibri", color: C.darkText, lineSpacingMultiple: 1.25,
@@ -541,12 +642,12 @@ async function main() {
     x: 5.2, y: 1.1, w: 4.3, h: 2.0,
     fill: { color: C.white }, shadow: makeShadow(),
   });
-  s9.addText("\u6211\u4eec\u7684\u8bbe\u8ba1", {
+  s9.addText("我们的设计", {
     x: 5.4, y: 1.2, w: 3.9, h: 0.4,
     fontSize: 15, fontFace: "Calibri", color: C.accent, bold: true,
   });
   s9.addText(
-    "\u6bcf\u4e2a\u8fdb\u7a0b\u6267\u884c\u5b8c\u6574\u8f6e\u6b21\uff08\u751f\u6210+\u6c42\u89e3\uff09\uff0c\u6309\u6bcf\u8f6e\u6b21\u5f00\u5934\u8bfb\u5230\u7684\u6700\u65b0\u5206\u914d\u65b9\u6848\u8fd0\u884c\u3002\u4ec5 P0 \u7ba1\u7406\u5206\u914d\u5b9e\u9a8c\u5e76\u53d1\u5e03\u65b9\u6848\u3002\u5171\u4eab\u72b6\u6001\u901a\u8fc7 rw-lock \u4fdd\u62a4\uff0c\u8bfb\u5199\u64cd\u4f5c\u6781\u5c11\u3002",
+    "每个进程执行完整轮次（生成+求解），按每轮次开头读到的最新分配方案运行。仅 P0 管理分配实验并发布方案。共享状态通过 rw-lock 保护，读写操作极少。",
     {
       x: 5.4, y: 1.55, w: 3.9, h: 1.35,
       fontSize: 13, fontFace: "Calibri", color: C.darkText, lineSpacingMultiple: 1.2,
@@ -562,7 +663,7 @@ async function main() {
     x: 3.3, y: 3.55, w: 3.4, h: 0.6,
     fill: { color: C.mint }, rectRadius: 0.06,
   });
-  s9.addText("P0: \u5206\u914d\u5b9e\u9a8c\u7ba1\u7406", {
+  s9.addText("P0: 分配实验管理", {
     x: 3.3, y: 3.55, w: 3.4, h: 0.6,
     fontSize: 12, fontFace: "Calibri", color: C.darkPanel, bold: true, align: "center", valign: "middle",
   });
@@ -570,19 +671,19 @@ async function main() {
     x: 2.8, y: 4.3, w: 4.4, h: 0.45,
     fill: { color: C.midBlue }, rectRadius: 0.04,
   });
-  s9.addText("\u5171\u4eab\u72b6\u6001 (rw-lock): \u5168\u5c40\u8986\u76d6\u60c5\u51b5\u3001\u5206\u914d\u65b9\u6848\u7b49", {
+  s9.addText("共享状态 (rw-lock): 全局覆盖情况、分配方案等", {
     x: 2.8, y: 4.3, w: 4.4, h: 0.45,
     fontSize: 10.5, fontFace: "Calibri", color: C.white, align: "center", valign: "middle",
   });
   s9.addShape(pres.shapes.RECTANGLE, { x: 0.7, y: 4.95, w: 2.5, h: 0.35, fill: { color: C.accent }, rectRadius: 0.04 });
-  s9.addText("Worker 1: \u5b8c\u6574\u8f6e\u6b21", { x: 0.7, y: 4.95, w: 2.5, h: 0.35, fontSize: 10.5, fontFace: "Calibri", color: C.white, align: "center", valign: "middle" });
+  s9.addText("Worker 1: 完整轮次", { x: 0.7, y: 4.95, w: 2.5, h: 0.35, fontSize: 10.5, fontFace: "Calibri", color: C.white, align: "center", valign: "middle" });
   s9.addShape(pres.shapes.RECTANGLE, { x: 3.75, y: 4.95, w: 2.5, h: 0.35, fill: { color: C.accent }, rectRadius: 0.04 });
-  s9.addText("Worker 2: \u5b8c\u6574\u8f6e\u6b21", { x: 3.75, y: 4.95, w: 2.5, h: 0.35, fontSize: 10.5, fontFace: "Calibri", color: C.white, align: "center", valign: "middle" });
+  s9.addText("Worker 2: 完整轮次", { x: 3.75, y: 4.95, w: 2.5, h: 0.35, fontSize: 10.5, fontFace: "Calibri", color: C.white, align: "center", valign: "middle" });
   s9.addShape(pres.shapes.RECTANGLE, { x: 6.8, y: 4.95, w: 2.5, h: 0.35, fill: { color: C.accent }, rectRadius: 0.04 });
-  s9.addText("Worker N: \u5b8c\u6574\u8f6e\u6b21", { x: 6.8, y: 4.95, w: 2.5, h: 0.35, fontSize: 10.5, fontFace: "Calibri", color: C.white, align: "center", valign: "middle" });
+  s9.addText("Worker N: 完整轮次", { x: 6.8, y: 4.95, w: 2.5, h: 0.35, fontSize: 10.5, fontFace: "Calibri", color: C.white, align: "center", valign: "middle" });
 
   // ================================================================
-  // P10 \u2014 \u5360\u4f4d\u9875\uff1a\u5177\u4f53\u5b9e\u73b0 (dark)
+  // P10 — 占位页：具体实现 (dark)
   // ================================================================
   let s10 = pres.addSlide();
   s10.background = { color: C.darkBlue };
@@ -591,17 +692,17 @@ async function main() {
     x: 2.0, y: 1.8, w: 6.0, h: 2.0,
     fill: { color: C.midBlue }, rectRadius: 0.12, shadow: makeShadow(),
   });
-  s10.addText("\u5404\u8d21\u732e\u70b9\u7684\u5177\u4f53\u5b9e\u73b0", {
+  s10.addText("各贡献点的具体实现", {
     x: 2.0, y: 1.8, w: 6.0, h: 1.2,
     fontSize: 32, fontFace: "Calibri", color: C.white, bold: true, align: "center", valign: "bottom",
   });
-  s10.addText("\uff08\u5f85\u8865\u5145\uff09", {
+  s10.addText("（待补充）", {
     x: 2.0, y: 3.0, w: 6.0, h: 0.6,
     fontSize: 16, fontFace: "Calibri", color: C.lightMint, align: "center", valign: "top",
   });
 
   // ================================================================
-  // P11 \u2014 \u5360\u4f4d\u9875\uff1a\u5b9e\u9a8c\u6548\u679c (light)
+  // P11 — 占位页：实验效果 (light)
   // ================================================================
   let s11 = pres.addSlide();
   s11.background = { color: C.cream };
@@ -610,35 +711,35 @@ async function main() {
     x: 2.0, y: 1.8, w: 6.0, h: 2.0,
     fill: { color: C.white }, rectRadius: 0.12, shadow: makeShadow(),
   });
-  s11.addText("\u5b9e\u9a8c\u6548\u679c", {
+  s11.addText("实验效果", {
     x: 2.0, y: 1.8, w: 6.0, h: 1.2,
     fontSize: 32, fontFace: "Calibri", color: C.darkText, bold: true, align: "center", valign: "bottom",
   });
-  s11.addText("\uff08\u5f85\u8865\u5145\uff09", {
+  s11.addText("（待补充）", {
     x: 2.0, y: 3.0, w: 6.0, h: 0.6,
     fontSize: 16, fontFace: "Calibri", color: C.midText, align: "center", valign: "top",
   });
 
   // ================================================================
-  // P12 \u2014 \u603b\u7ed3 (dark) \u2014 no core insight banner
+  // P12 — 总结 (dark) — no core insight banner
   // ================================================================
   let s12 = pres.addSlide();
   s12.background = { color: C.darkBlue };
 
-  s12.addText("\u603b\u7ed3", {
+  s12.addText("总结", {
     x: 0.5, y: 0.3, w: 9.0, h: 0.65,
     fontSize: 32, fontFace: "Calibri", color: C.white, bold: true,
   });
 
-  // Seven contributions \u2014 no core insight banner
+  // Seven contributions — no core insight banner
   const contributions = [
-    ["C1", "\u751f\u6210\u4e0e\u6c42\u89e3\u5206\u79bb + \u57fa\u4e8e\u8d28\u91cf\u8bc4\u4f30\u7684\u79cd\u5b50\u9009\u62e9"],
-    ["C2", "\u5206\u7c7b\u8bed\u4e49\u503c + \u7ef4\u5ea6\u95f4\u5173\u8054"],
-    ["C3", "\u76ee\u6807\u9a71\u52a8\u6c42\u89e3\uff1a\u56fa\u5b9a\u8986\u76d6\u76ee\u6807\u4f7f\u4f18\u5316\u5668\u6536\u655b"],
-    ["C4", "\u5206\u652f\u68ee\u6797\u4e0e\u5206\u53c9\u70b9\u8ddd\u79bb\u5ea6\u91cf"],
-    ["C5", "ULP \u7ea7\u7cbe\u4fee \u2014 \u6c42\u89e3\u5668\u7cbe\u5ea6\u76f2\u533a\u7684\u8986\u76d6\u624b\u6bb5"],
-    ["C6", "\u81ea\u9002\u5e94\u751f\u6210/\u6c42\u89e3\u65f6\u95f4\u5206\u914d"],
-    ["C7", "\u8f6e\u6b21\uff08\u751f\u6210+\u6c42\u89e3\uff09\u5e76\u53d1\u67b6\u6784\uff0c\u6d88\u9664\u9ad8\u9891\u5171\u4eab\u7ade\u4e89"],
+    ["C1", "生成与求解分离 + 基于质量评估的种子选择"],
+    ["C2", "优化输入生成器（数值分类 + 维度间关联）"],
+    ["C3", "目标驱动求解：固定覆盖目标使优化器收敛"],
+    ["C4", "建立分支森林模型与定义目标覆盖差距"],
+    ["C5", "突破求解器精度局限的 ULP 级精修策略"],
+    ["C6", "自适应生成/求解时间分配"],
+    ["C7", "轮次（生成+求解）并发架构，消除高频共享竞争"],
   ];
 
   contributions.forEach((c, i) => {
