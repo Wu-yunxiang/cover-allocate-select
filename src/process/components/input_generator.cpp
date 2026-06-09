@@ -7,31 +7,65 @@ namespace {
 
 constexpr std::size_t k_pool_size = 4096;
 
-constexpr double k_zero_threshold = 0.0434;
-constexpr double k_tiny_subnormal_threshold = 0.0555;
-constexpr double k_regular_subnormal_threshold = 0.0992;
-constexpr double k_infinity_threshold = 0.1282;
-constexpr double k_nan_threshold = 0.1694;
+constexpr std::uint64_t k_bucket_exp_min[12] = {
+    0, 1, 969, 972, 1023, 1024, 1052, 1056, 1077, 1087, 1151, 2047
+};
+constexpr std::uint64_t k_bucket_exp_max[12] = {
+    0, 968, 971, 1022, 1023, 1051, 1055, 1076, 1086, 1150, 2046, 2047
+};
+constexpr std::uint32_t k_sign_positive[12] = {
+    50, 50, 50, 85, 85, 80, 75, 75, 15, 50, 50, 30
+};
+constexpr std::uint32_t k_bucket_dict_prob[12] = {
+    30, 15, 25, 30, 35, 30, 45, 35, 40, 25, 40, 0
+};
+constexpr std::uint32_t k_theme_wheel_cdf[12] = {
+    5, 10, 15, 30, 45, 60, 70, 78, 85, 90, 95, 100
+};
+constexpr std::uint32_t k_markov_value_cdf[12][12] = {
+    {65, 72, 77, 81, 85, 88, 89, 90, 90, 91, 92, 100},
+    { 6, 70, 78, 83, 87, 89, 90, 91, 91, 92, 93, 100},
+    { 4, 10, 72, 80, 85, 88, 89, 90, 90, 91, 92, 100},
+    { 3,  5, 10, 68, 80, 86, 88, 89, 90, 91, 92, 100},
+    { 2,  4,  6, 12, 70, 84, 87, 89, 90, 91, 92, 100},
+    { 2,  3,  4,  7, 12, 72, 84, 87, 89, 90, 92, 100},
+    { 2,  2,  3,  4,  6, 12, 75, 86, 89, 90, 92, 100},
+    { 2,  2,  2,  3,  4,  7, 14, 75, 87, 90, 92, 100},
+    { 2,  2,  2,  2,  4,  6,  8, 15, 78, 89, 92, 100},
+    { 2,  2,  2,  2,  3,  5,  6,  8, 15, 78, 91, 100},
+    { 2,  3,  3,  3,  4,  5,  6,  7,  9, 16, 82, 100},
+    { 5,  6,  7,  8, 10, 12, 13, 14, 15, 17, 22, 100}
+};
 
-constexpr double k_full_range_threshold = 0.30;
-constexpr double k_near_zero_threshold = 0.55;
-constexpr double k_medium_bias_threshold = 0.80;
+constexpr std::uint64_t k_inf_bits = std::uint64_t(0x7FF) << 52;
+constexpr std::uint64_t k_nan_bits = 0x7FF8000000000000ULL;
+constexpr std::uint64_t k_mantissa_mask = (std::uint64_t(1) << 52) - 1;
+constexpr std::uint64_t k_sign_mask = std::uint64_t(1) << 63;
 
-constexpr double k_zero_tail_threshold = 0.20;
-constexpr double k_all_ones_tail_threshold = 0.35;
-constexpr double k_low_bit_tail_threshold = 0.50;
-constexpr double k_sparse_tail_threshold = 0.70;
+const double k_dict_data[] = {
+    0.0, 5e-324,
+    1.401298464324817e-45, 1.175494351e-38, 2.2250738585072014e-308,
+    2.2204460492503131e-16,
+    4.440892098500626e-16, 0.3333333333333333, 0.5, 0.9999999999999999,
+    1.0, 1.25, 1.5, 1.9999999999999998,
+    2.0, 10.0, 1000.0, 32767.0, 65535.0, 16777216.0,
+    2147483647.0, 4294967295.0,
+    281474976710655.0, 9007199254740991.0, 9007199254740992.0,
+    9223372036854775807.0,
+    18446744073709551615.0, 3.4028234663852886e+38,
+    6.805646932770577e+38, 1e+300, 1.7976931348623157e+308
+};
 
-constexpr double k_nan_low_only_threshold = 0.34;
-constexpr double k_nan_high_only_threshold = 0.67;
+constexpr std::size_t k_dict_offsets[13] = {
+    0, 2, 5, 6, 10, 14, 20, 22, 25, 26, 28, 31, 31
+};
+constexpr std::size_t k_dict_sizes[12] = {
+    2, 3, 1, 4, 4, 6, 2, 3, 1, 2, 3, 0
+};
 
-constexpr std::uint64_t k_inf_exp_bits = std::uint64_t(0x7ff) << 52;
-constexpr std::uint64_t k_all_ones_52 = (std::uint64_t(1) << 52) - 1;
-constexpr std::uint64_t k_low_32_limit = std::uint64_t(1) << 32;
-constexpr std::uint64_t k_high_20_limit = std::uint64_t(1) << 20;
-constexpr std::uint64_t k_mantissa_limit = std::uint64_t(1) << 52;
+constexpr std::size_t k_bucket_count = 12;
 
-}  // namespace
+} // namespace
 
 input_generator::input_generator(std::uint64_t seed, std::size_t parameter_count_in)
     : parameter_count(parameter_count_in),
@@ -50,107 +84,91 @@ void input_generator::next_input(double* input_buffer) {
 void input_generator::refill_pool() {
     const std::size_t refill_count = std::max(k_pool_size, parameter_count);
     float_pool.resize(refill_count);
-    sample_float64_batch(float_pool.data(), refill_count);
+    next_float64_batch(float_pool.data(), refill_count);
     float_pool_index = 0;
 }
 
-void input_generator::sample_float64_batch(double* output_buffer, std::size_t size) {
+void input_generator::next_float64_batch(double* output_buffer, std::size_t size) {
     for (std::size_t index = 0; index < size; ++index) {
-        output_buffer[index] = sample_float64_value();
+        output_buffer[index] = next_float64();
     }
 }
 
-double input_generator::sample_float64_value() {
-    const std::uint64_t sign_bit =
-        std::uniform_int_distribution<std::uint64_t>(0, 1)(engine) << 63;
-    const double random_class = unit_distribution(engine);
+double input_generator::next_float64() {
+    std::uint32_t roll = static_cast<std::uint32_t>(engine() % 100);
 
-    if (random_class < k_zero_threshold) {
+    if (roll < 5) {
+        std::uint32_t theme_roll = static_cast<std::uint32_t>(engine() % 100);
+        for (std::size_t i = 0; i < k_bucket_count; ++i) {
+            if (theme_roll < k_theme_wheel_cdf[i]) {
+                current_bucket_ = static_cast<std::uint16_t>(i);
+                break;
+            }
+        }
+    } else {
+        std::uint32_t markov_roll = static_cast<std::uint32_t>(engine() % 100);
+        const auto& row = k_markov_value_cdf[current_bucket_];
+        int low = 0;
+        int high = 11;
+        while (low < high) {
+            int mid = (low + high) >> 1;
+            if (row[mid] <= markov_roll) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        current_bucket_ = static_cast<std::uint16_t>(low);
+    }
+
+    const std::uint16_t bucket_id = current_bucket_;
+
+    std::uint64_t sign_bit = 0;
+    if (static_cast<std::uint32_t>(engine() % 100) >= k_sign_positive[bucket_id]) {
+        sign_bit = k_sign_mask;
+    }
+
+    if (bucket_id == 0 && engine() % 100 < 10) {
         return bits_to_double(sign_bit);
     }
 
-    if (random_class < k_tiny_subnormal_threshold) {
-        const std::uint64_t payload =
-            std::uniform_int_distribution<std::uint64_t>(1, k_low_32_limit - 1)(engine);
-        return bits_to_double(sign_bit | payload);
+    if (bucket_id == 11) {
+        std::uint32_t mode_roll = static_cast<std::uint32_t>(engine() % 100);
+        if (mode_roll < 35) {
+            return bits_to_double(sign_bit | k_inf_bits);
+        }
+        if (mode_roll < 70) {
+            return bits_to_double(k_nan_bits);
+        }
+        std::uint64_t nan_payload = (engine() & k_mantissa_mask) | 1ULL;
+        return bits_to_double(sign_bit | k_inf_bits | nan_payload);
     }
 
-    if (random_class < k_regular_subnormal_threshold) {
-        const std::uint64_t payload =
-            std::uniform_int_distribution<std::uint64_t>(k_low_32_limit, k_mantissa_limit - 1)(engine);
-        return bits_to_double(sign_bit | payload);
+    std::uint32_t dict_prob = k_bucket_dict_prob[bucket_id];
+    if (dict_prob > 0 && static_cast<std::uint32_t>(engine() % 100) < dict_prob) {
+        std::size_t offset = k_dict_offsets[bucket_id];
+        std::size_t size = k_dict_sizes[bucket_id];
+        std::size_t idx = static_cast<std::size_t>(engine()) % size;
+        std::uint64_t bits = double_to_bits(k_dict_data[offset + idx]);
+        bits = (bits & 0x7FFFFFFFFFFFFFFFULL) | sign_bit;
+        return bits_to_double(bits);
     }
 
-    if (random_class < k_infinity_threshold) {
-        return bits_to_double(sign_bit | k_inf_exp_bits);
+    std::uint64_t min_exp = k_bucket_exp_min[bucket_id];
+    std::uint64_t max_exp = k_bucket_exp_max[bucket_id];
+    std::uint64_t biased_exp = min_exp;
+    if (min_exp != max_exp) {
+        biased_exp = min_exp + engine() % (max_exp - min_exp + 1);
     }
 
-    if (random_class < k_nan_threshold) {
-        return bits_to_double(sign_bit | k_inf_exp_bits | sample_nan_payload());
-    }
-
-    const double mode = unit_distribution(engine);
-    std::int64_t exponent = 0;
-    if (mode < k_full_range_threshold) {
-        exponent = std::uniform_int_distribution<std::int64_t>(-1022, 1023)(engine);
-    } else if (mode < k_near_zero_threshold) {
-        exponent = std::uniform_int_distribution<std::int64_t>(-20, 20)(engine);
-    } else if (mode < k_medium_bias_threshold) {
-        const std::int64_t magnitude = std::min<std::int64_t>(
-            1022,
-            static_cast<std::int64_t>(std::geometric_distribution<int>(0.025)(engine))
-        );
-        exponent = unit_distribution(engine) < 0.5 ? -magnitude : std::min<std::int64_t>(1023, magnitude);
-    } else {
-        const std::int64_t magnitude = 1023 - std::min<std::int64_t>(
-            1023,
-            static_cast<std::int64_t>(std::geometric_distribution<int>(0.02)(engine))
-        );
-        exponent = unit_distribution(engine) < 0.5 ? -magnitude : magnitude;
-    }
-
-    std::uint64_t mantissa = 0;
-    const double mantissa_choice = unit_distribution(engine);
-    if (mantissa_choice < k_zero_tail_threshold) {
-        mantissa = 0;
-    } else if (mantissa_choice < k_all_ones_tail_threshold) {
-        mantissa = k_all_ones_52;
-    } else if (mantissa_choice < k_low_bit_tail_threshold) {
-        mantissa = 1;
-    } else if (mantissa_choice < k_sparse_tail_threshold) {
-        mantissa = sample_sparse_mantissa();
-    } else {
-        mantissa = std::uniform_int_distribution<std::uint64_t>(0, k_mantissa_limit - 1)(engine);
-    }
-
-    const std::uint64_t exponent_bits = static_cast<std::uint64_t>(exponent + 1023);
-    return bits_to_double(sign_bit | (exponent_bits << 52) | mantissa);
+    std::uint64_t mantissa = engine() & k_mantissa_mask;
+    return bits_to_double(sign_bit | (biased_exp << 52) | mantissa);
 }
 
-std::uint64_t input_generator::sample_sparse_mantissa() {
-    std::uint64_t mantissa = 0;
-    const int bit_count = std::uniform_int_distribution<int>(1, 4)(engine);
-    for (int bit_index = 0; bit_index < bit_count; ++bit_index) {
-        const std::uint64_t position =
-            std::uniform_int_distribution<std::uint64_t>(0, 51)(engine);
-        mantissa |= std::uint64_t(1) << position;
-    }
-    return mantissa;
-}
-
-std::uint64_t input_generator::sample_nan_payload() {
-    const double nan_mode = unit_distribution(engine);
-    if (nan_mode < k_nan_low_only_threshold) {
-        return std::uniform_int_distribution<std::uint64_t>(1, k_low_32_limit - 1)(engine);
-    }
-
-    if (nan_mode < k_nan_high_only_threshold) {
-        const std::uint64_t high =
-            std::uniform_int_distribution<std::uint64_t>(1, k_high_20_limit - 1)(engine);
-        return high << 32;
-    }
-
-    return std::uniform_int_distribution<std::uint64_t>(1, k_mantissa_limit - 1)(engine);
+std::uint64_t input_generator::double_to_bits(double value) {
+    std::uint64_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
 }
 
 double input_generator::bits_to_double(std::uint64_t bits) {
