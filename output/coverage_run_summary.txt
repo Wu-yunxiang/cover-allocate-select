@@ -1,6 +1,0 @@
-reached_target=1
-covered_all_count=23
-target_covered_node_count=23
-coverage_ratio=0.958333
-actual_business_execution_seconds=0.013463
-max_core_execution_seconds=0.003085

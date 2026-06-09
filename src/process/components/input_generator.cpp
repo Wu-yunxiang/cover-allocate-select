@@ -63,6 +63,21 @@ constexpr std::size_t k_dict_sizes[12] = {
     2, 3, 1, 4, 4, 6, 2, 3, 1, 2, 3, 0
 };
 
+constexpr std::uint32_t k_mantissa_strategy_cdf[12][5] = {
+    {100, 100, 100, 100, 100},  // B0 unused
+    {20,  50,  55,  70,  100},  // B1 subnormals
+    {20,  50,  55,  70,  100},  // B2 tiny values
+    {20,  35,  75,  90,  100},  // B3 small ratios
+    {20,  35,  75,  90,  100},  // B4 business ratios
+    {25,  45,  70,  90,  100},  // B5 daily business
+    {25,  60,  70,  90,  100},  // B6 integer boundary
+    {20,  70,  70,  90,  100},  // B7 32-bit int limit
+    {20,  70,  70,  90,  100},  // B8 JSON-safe ints
+    {20,  70,  70,  90,  100},  // B9 64-bit danger zone
+    {20,  80,  80,  90,  100},  // B10 overflow critical
+    {100, 100, 100, 100, 100}, // B11 unused
+};
+
 constexpr std::size_t k_bucket_count = 12;
 
 } // namespace
@@ -161,7 +176,42 @@ double input_generator::next_float64() {
         biased_exp = min_exp + engine() % (max_exp - min_exp + 1);
     }
 
-    std::uint64_t mantissa = engine() & k_mantissa_mask;
+    std::uint32_t strategy_roll = static_cast<std::uint32_t>(engine() % 100);
+    const auto& strat_cdf = k_mantissa_strategy_cdf[bucket_id];
+    std::uint64_t mantissa;
+
+    if (strategy_roll < strat_cdf[0]) {
+        mantissa = engine() & k_mantissa_mask;
+    } else if (strategy_roll < strat_cdf[1]) {
+        static constexpr std::uint64_t k_boundary_choices[4] = {
+            0x0000000000000000ULL,
+            0x000FFFFFFFFFFFFFULL,
+            0x0000000000000001ULL,
+            0x000FFFFFFFFFFFFEULL
+        };
+        mantissa = k_boundary_choices[engine() % 4];
+    } else if (strategy_roll < strat_cdf[2]) {
+        static constexpr std::uint64_t k_dos_choices[4] = {
+            0x000AAAAAAAAAAAAAULL,
+            0x0005555555555555ULL,
+            0x00000000FFFFFFFFULL,
+            0x000FFFFF00000000ULL
+        };
+        mantissa = k_dos_choices[engine() % 4];
+    } else if (strategy_roll < strat_cdf[3]) {
+        std::uint64_t base = engine() & k_mantissa_mask;
+        int shift = static_cast<int>(engine() % 52);
+        int bit_count = static_cast<int>(engine() % 8) + 1;
+        std::uint64_t mask = (std::uint64_t(1) << bit_count) - 1;
+        mantissa = (base ^ (mask << shift)) & k_mantissa_mask;
+    } else {
+        if (engine() % 2 == 0) {
+            mantissa = std::uint64_t(1) << (engine() % 52);
+        } else {
+            mantissa = (~(std::uint64_t(1) << (engine() % 52))) & k_mantissa_mask;
+        }
+    }
+
     return bits_to_double(sign_bit | (biased_exp << 52) | mantissa);
 }
 
