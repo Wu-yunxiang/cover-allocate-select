@@ -12,7 +12,7 @@ from typing import Any
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CATALOG_PATH = REPO_ROOT / "scripts" / "runnable68_benchmark_catalog.json"
+CATALOG_PATH = REPO_ROOT / "scripts" / "runnable67_benchmark_catalog.json"
 TARGET_INPUT_PATH = REPO_ROOT / "target_input.txt"
 BUILD_DIR = REPO_ROOT / "build"
 SUMMARY_PATH = REPO_ROOT / "output" / "coverage_run_summary.txt"
@@ -21,9 +21,9 @@ OVERRIDES_PATH = Path(
     "/home/wuyunxiang/project_memory/cover-allocate-select/theoretical_coverability_overrides.json"
 )
 DEFAULT_RESULT_DIR = "baseline"
-RESULT_MD_NAME = "runnable68_3s_evaluation.md"
-RESULT_JSON_NAME = "runnable68_3s_evaluation.json"
-RESULT_STATE_NAME = "runnable68_3s_evaluation.state.json"
+RESULT_MD_NAME = "runnable67_3s_evaluation.md"
+RESULT_JSON_NAME = "runnable67_3s_evaluation.json"
+RESULT_STATE_NAME = "runnable67_3s_evaluation.state.json"
 
 
 @dataclass
@@ -58,13 +58,13 @@ class BenchmarkResult:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Evaluate the current runnable68 benchmark set with a 3s ceiling measurement."
+        description="Evaluate the current runnable67 benchmark set with a 3s ceiling measurement."
     )
     parser.add_argument(
         "--catalog",
         type=Path,
         default=CATALOG_PATH,
-        help="Path to the runnable68 benchmark catalog JSON.",
+        help="Path to the runnable67 benchmark catalog JSON.",
     )
     parser.add_argument(
         "--theoretical-overrides",
@@ -428,9 +428,9 @@ def render_markdown(
     evaluated_count = len(results)
     ok_count = sum(1 for result in results if result.status == "ok")
     failed_count = evaluated_count - ok_count
-    title_scope = "subset evaluation" if requested_subset else "runnable68 evaluation"
+    title_scope = "subset evaluation" if requested_subset else "runnable67 evaluation"
     lines = [
-        "# Runnable68 3s Evaluation",
+        "# Runnable67 3s Evaluation",
         "",
         f"- Scope: current-environment {title_scope}",
         f"- Result directory: output/{result_dir}",

@@ -619,11 +619,11 @@ benchmark 结果至少分成三类：
 
 当前仓库已经补入一个长期复用的评测脚本：
 
-- `/home/wuyunxiang/cover-allocate-select/scripts/evaluate_runnable68_3s.py`
+- `/home/wuyunxiang/cover-allocate-select/scripts/evaluate_runnable67_3s.py`
 
 它的职责是：
 
-1. 从 68 benchmark catalog 读取评测列表
+1. 从 67 benchmark catalog 读取评测列表
 2. 自动改写 `target_input.txt`
 3. 对每个 benchmark 重新：
    - `cmake -S . -B build`
@@ -637,9 +637,9 @@ benchmark 结果至少分成三类：
    - `output/coverage_run_summary.txt`
    - `output/instrumentation_result.txt`
 7. 生成：
-   - `output/<result-dir>/runnable68_3s_evaluation.md`
-   - `output/<result-dir>/runnable68_3s_evaluation.json`
-   - `output/<result-dir>/runnable68_3s_evaluation.state.json`
+   - `output/<result-dir>/runnable67_3s_evaluation.md`
+   - `output/<result-dir>/runnable67_3s_evaluation.json`
+   - `output/<result-dir>/runnable67_3s_evaluation.state.json`
 
 调度语义要特别说明清楚：
 
@@ -665,17 +665,17 @@ benchmark 结果至少分成三类：
 最常用的命令形态：
 
 ```bash
-python3 scripts/evaluate_runnable68_3s.py --result-dir baseline
-python3 scripts/evaluate_runnable68_3s.py --result-dir baseline --fresh
-python3 scripts/evaluate_runnable68_3s.py \
+python3 scripts/evaluate_runnable67_3s.py --result-dir baseline
+python3 scripts/evaluate_runnable67_3s.py --result-dir baseline --fresh
+python3 scripts/evaluate_runnable67_3s.py \
   --result-dir smoke \
-  --benchmarks traffic_light_ctrl,igam,pow
+  --benchmarks traffic_light_ctrl,pow
 ```
 
 支持的命令行参数：
 
 - `--catalog <path>`
-  - 指定 68 benchmark catalog JSON
+  - 指定 67 benchmark catalog JSON
 - `--theoretical-overrides <path>`
   - 指定理论可覆盖数覆写 JSON
 - `--result-dir <relative-path>`
@@ -721,17 +721,17 @@ python3 scripts/evaluate_runnable68_3s.py \
    - `max_core_execution_seconds`
      - 来自第二次 replay run
 
-### 7.11 当前 68 benchmark 评测口径
+### 7.11 当前 67 benchmark 评测口径
 
 当前环境统一评估口径已经固定为：
 
-- **68 个可运行 benchmark**
+- **67 个可运行 benchmark**
 
 当前统一评测产物固定写到：
 
-- `output/<result-dir>/runnable68_3s_evaluation.md`
-- `output/<result-dir>/runnable68_3s_evaluation.json`
-- `output/<result-dir>/runnable68_3s_evaluation.state.json`
+- `output/<result-dir>/runnable67_3s_evaluation.md`
+- `output/<result-dir>/runnable67_3s_evaluation.json`
+- `output/<result-dir>/runnable67_3s_evaluation.state.json`
 
 其中：
 
@@ -779,7 +779,7 @@ python3 scripts/evaluate_runnable68_3s.py \
 
 当前评测脚本默认支持断点续跑：
 
-- 如果 `output/<result-dir>/runnable68_3s_evaluation.state.json` 已存在
+- 如果 `output/<result-dir>/runnable67_3s_evaluation.state.json` 已存在
 - 且当前命令行参数签名一致
   - `time_limit_seconds`
   - `base_seed`
@@ -890,10 +890,10 @@ python3 scripts/evaluate_runnable68_3s.py \
 
 #### 评测脚本
 
-- `/home/wuyunxiang/cover-allocate-select/scripts/evaluate_runnable68_3s.py`
-  - 当前统一 68 benchmark 评测的长期复用入口。
-- `/home/wuyunxiang/cover-allocate-select/scripts/runnable68_benchmark_catalog.json`
-  - 当前统一 68 benchmark 评测集合的静态来源。
+- `/home/wuyunxiang/cover-allocate-select/scripts/evaluate_runnable67_3s.py`
+  - 当前统一 67 benchmark 评测的长期复用入口。
+- `/home/wuyunxiang/cover-allocate-select/scripts/runnable67_benchmark_catalog.json`
+  - 当前统一 67 benchmark 评测集合的静态来源。
 
 ### 8.2 外部归档中必须先读的设计备忘
 

@@ -111,15 +111,15 @@ cat output/no_selectable_events.txt
 cat output/instrumentation_result.txt
 ```
 
-## 5. 运行 68 benchmark 评测脚本
+## 5. 运行 67 benchmark 评测脚本
 
 当前仓库内置了一个长期复用的评测脚本：
 
 ```bash
-python3 scripts/evaluate_runnable68_3s.py --result-dir baseline
+python3 scripts/evaluate_runnable67_3s.py --result-dir baseline
 ```
 
-它会评测当前统一口径下的 **68 个可运行 benchmark**，并自动完成：
+它会评测当前统一口径下的 **67 个可运行 benchmark**，并自动完成：
 
 1. 改写 `target_input.txt`
 2. 重新配置并构建
@@ -132,9 +132,9 @@ python3 scripts/evaluate_runnable68_3s.py --result-dir baseline
 
 结果会写到：
 
-- `output/<result-dir>/runnable68_3s_evaluation.md`
-- `output/<result-dir>/runnable68_3s_evaluation.json`
-- `output/<result-dir>/runnable68_3s_evaluation.state.json`
+- `output/<result-dir>/runnable67_3s_evaluation.md`
+- `output/<result-dir>/runnable67_3s_evaluation.json`
+- `output/<result-dir>/runnable67_3s_evaluation.state.json`
 
 建议：
 
@@ -157,7 +157,7 @@ python3 scripts/evaluate_runnable68_3s.py --result-dir baseline
 支持的命令行参数：
 
 - `--catalog <path>`
-  - 指定 68 benchmark catalog JSON
+  - 指定 67 benchmark catalog JSON
 - `--theoretical-overrides <path>`
   - 指定理论可覆盖数覆写 JSON
 - `--result-dir <relative-path>`
@@ -206,9 +206,9 @@ python3 scripts/evaluate_runnable68_3s.py --result-dir baseline
 ### 5.1 冒烟运行少量 benchmark
 
 ```bash
-python3 scripts/evaluate_runnable68_3s.py \
+python3 scripts/evaluate_runnable67_3s.py \
   --result-dir smoke \
-  --benchmarks traffic_light_ctrl,igam,pow
+  --benchmarks traffic_light_ctrl,pow
 ```
 
 ### 5.2 断点续跑
@@ -216,11 +216,11 @@ python3 scripts/evaluate_runnable68_3s.py \
 如果脚本中途被打断，直接再次运行同一命令即可续跑：
 
 ```bash
-python3 scripts/evaluate_runnable68_3s.py --result-dir baseline
+python3 scripts/evaluate_runnable67_3s.py --result-dir baseline
 ```
 
 如果希望忽略已有状态、重新开始：
 
 ```bash
-python3 scripts/evaluate_runnable68_3s.py --result-dir baseline --fresh
+python3 scripts/evaluate_runnable67_3s.py --result-dir baseline --fresh
 ```

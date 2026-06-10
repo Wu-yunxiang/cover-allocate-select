@@ -1,6 +1,6 @@
 \section{Evaluation}
 
-We evaluate \cas{} on 68 floating-point benchmark functions drawn from standard math libraries (fdlibm53, GSL), engineering control logic, and protocol validation. Benchmarks range from 1 to 13 input parameters, covering a wide variety of branch structures.
+We evaluate \cas{} on 67 floating-point benchmark functions drawn from standard math libraries (fdlibm53, GSL), engineering control logic, and protocol validation. Benchmarks range from 1 to 13 input parameters, covering a wide variety of branch structures.
 
 \paragraph{Setup.}
 All experiments run on a single machine with 8 parallel processes per benchmark. Each benchmark receives a 3-second wall-clock time budget (CoverMe receives 15 seconds). Coverage is reported as \textit{covered}~/~\textit{theoretically coverable}~/~\textit{total}, where the theoretically coverable count excludes targets judged unreachable through path-conflict or host-rounding analysis.
@@ -17,7 +17,7 @@ We compare three configurations:
 Table~\ref{tab:overall} summarizes the aggregate results. CAS (full) covers 1915 out of 1932 theoretically coverable targets (99.12\%) in under 2 seconds total, while CoverMe covers fewer targets despite a 5$\times$ longer time budget.
 
 \begin{table}[t]
-\caption{Aggregate coverage across 68 benchmarks. Time is total \texttt{actual\_business\_execution\_seconds}.}
+\caption{Aggregate coverage across 67 benchmarks. Time is total \texttt{actual\_business\_execution\_seconds}.}
 \label{tab:overall}
 \centering
 \scriptsize

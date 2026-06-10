@@ -343,13 +343,6 @@
     "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/bldc_commutator/foo.c"
   },
   {
-    "benchmark": "igam",
-    "category": "new_benchs_expanded",
-    "params": 2,
-    "function": "igamc_local",
-    "source": "/home/wuyunxiang/cover-allocate-select/new_benchs/igam/foo.c"
-  },
-  {
     "benchmark": "gsl_sf_hyperg_1F1",
     "category": "new_benchs_expanded",
     "params": 3,

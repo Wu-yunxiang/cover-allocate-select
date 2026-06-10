@@ -1,2 +1,2 @@
-/home/wuyunxiang/cover-allocate-select/new_benchs/igam/foo.c
-igamc_local
+/home/wuyunxiang/cover-allocate-select/benchs/fdlibm53_e_asin/foo.c
+foo_raw
