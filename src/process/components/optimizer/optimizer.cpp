@@ -113,76 +113,87 @@ optimization_result optimizer::run(
             ? *optimizer_kernel::g_optimizer_options
             : default_options;
 
-    std::vector<double> start_point(
+    std::vector<double> current_point(
         input_values,
         input_values + parameter_count
     );
 
-    const optimizer_kernel::objective_function objective =
-        [&](const std::vector<double>& candidate_input) {
-            objective_call_count += 1;
-            const sample_evaluation_result sample_result = this->evaluate_target_sample(
-                target_id,
-                candidate_input,
-                coverage_update_elapsed_ns,
-                objective_call_count
-            );
-
-            if (best_score < 0.0 || sample_result.score < best_score) {
-                best_score = sample_result.score;
-            }
-
-            if (sample_result.all_covered) {
-                throw optimizer_stop_signal {};
-            }
-            if (sample_result.target_covered) {
-                throw optimizer_stop_signal {};
-            }
-
-            return sample_result.score;
-        };
-
-    std::vector<double> best_point;
-
-    try {
-        const optimizer_kernel::basinhopping_result kernel_result =
-            optimizer_kernel::minimize_with_basinhopping(
-                objective,
-                start_point,
-                engine,
-                options
-            );
-        best_point = kernel_result.point;
-    } catch (const optimizer_stop_signal&) {
-        result.succeeded = true;
-    }
-
-    if (!result.succeeded && !best_point.empty()) {
-        const ulp::ulp_evaluator ulp_eval =
-            [&](const std::vector<double>& candidate) {
-                ++objective_call_count;
-                const sample_evaluation_result sr = this->evaluate_target_sample(
+    while (true) {
+        const optimizer_kernel::objective_function objective =
+            [&](const std::vector<double>& candidate_input) {
+                objective_call_count += 1;
+                const sample_evaluation_result sample_result = this->evaluate_target_sample(
                     target_id,
-                    candidate,
+                    candidate_input,
                     coverage_update_elapsed_ns,
                     objective_call_count
                 );
-                if (sr.all_covered || sr.target_covered) {
+
+                if (best_score < 0.0 || sample_result.score < best_score) {
+                    best_score = sample_result.score;
+                }
+
+                if (sample_result.all_covered || sample_result.target_covered) {
                     throw optimizer_stop_signal {};
                 }
-                ulp::ulp_eval_result r;
-                r.raw_distance = sr.raw_distance;
-                r.depth_gap = sr.depth_gap;
-                return r;
+
+                return sample_result.score;
             };
 
+        std::vector<double> best_point;
+
         try {
-            const ulp::ulp_refine_result ulp_r =
-                ulp::ulp_refine(ulp_eval, best_point);
-            (void)ulp_r;
+            const optimizer_kernel::basinhopping_result kernel_result =
+                optimizer_kernel::minimize_with_basinhopping(
+                    objective,
+                    current_point,
+                    engine,
+                    options
+                );
+            best_point = kernel_result.point;
         } catch (const optimizer_stop_signal&) {
             result.succeeded = true;
+            break;
         }
+
+        if (!best_point.empty()) {
+            const ulp::ulp_evaluator ulp_eval =
+                [&](const std::vector<double>& candidate_input) {
+                    ++objective_call_count;
+                    const sample_evaluation_result sample_result = this->evaluate_target_sample(
+                        target_id,
+                        candidate_input,
+                        coverage_update_elapsed_ns,
+                        objective_call_count
+                    );
+
+                    if (best_score < 0.0 || sample_result.score < best_score) {
+                        best_score = sample_result.score;
+                    }
+                    if (sample_result.all_covered || sample_result.target_covered) {
+                        throw optimizer_stop_signal {};
+                    }
+                    ulp::ulp_eval_result eval_result;
+                    eval_result.raw_distance = sample_result.raw_distance;
+                    eval_result.depth_gap = sample_result.depth_gap;
+                    return eval_result;
+                };
+
+            ulp::ulp_refine_result ulp_result;
+            try {
+                ulp_result = ulp::ulp_refine(ulp_eval, best_point);
+            } catch (const optimizer_stop_signal&) {
+                result.succeeded = true;
+                break;
+            }
+
+            if (ulp_result.improved) {
+                current_point = std::move(ulp_result.point);
+                continue;
+            }
+        }
+
+        break;
     }
 
     const auto run_end_time = steady_clock_type::now();
