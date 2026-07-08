@@ -30,7 +30,10 @@ struct target_sample_state {
 extern target_sample_state g_target_sample_state;
 
 void initialize_target_sample_state(std::uint32_t target_leaf_id);
-double compute_current_target_score();
+double compute_current_target_score(
+    std::uint32_t& out_depth_gap,
+    double& out_raw_distance
+);
 
 extern "C" void __pen(
     double lhs,

@@ -36,6 +36,8 @@ private:
         bool target_covered = false;
         bool has_new_coverage = false;
         bool all_covered = false;
+        std::uint32_t depth_gap = 0;
+        double raw_distance = 0.0;
     };
 
     sample_evaluation_result evaluate_target_sample(

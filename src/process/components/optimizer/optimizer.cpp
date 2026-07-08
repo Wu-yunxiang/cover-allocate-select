@@ -6,6 +6,7 @@
 #include "process/components/coverage_updater.h"
 #include "process/components/optimizer/kernel/basinhopping.h"
 #include "process/components/optimizer/kernel/options.h"
+#include "process/components/optimizer/ulp/ulp_refine.h"
 #include "utils/process_deadline_exceeded_error.h"
 #include "utils/seed_generator.h"
 #include "utils/time_utils.h"
@@ -55,8 +56,11 @@ optimizer::sample_evaluation_result optimizer::evaluate_target_sample(
     result.target_covered = g_target_sample_state.target_covered;
     if (result.target_covered) {
         result.score = 0.0;
+        result.depth_gap = 0;
+        result.raw_distance = 0.0;
     } else {
-        result.score = compute_current_target_score();
+        result.score = compute_current_target_score(
+            result.depth_gap, result.raw_distance);
     }
 
     const auto now_time = steady_clock_type::now();
@@ -138,6 +142,8 @@ optimization_result optimizer::run(
             return sample_result.score;
         };
 
+    std::vector<double> best_point;
+
     try {
         const optimizer_kernel::basinhopping_result kernel_result =
             optimizer_kernel::minimize_with_basinhopping(
@@ -146,9 +152,37 @@ optimization_result optimizer::run(
                 engine,
                 options
             );
-        (void)kernel_result;
+        best_point = kernel_result.point;
     } catch (const optimizer_stop_signal&) {
         result.succeeded = true;
+    }
+
+    if (!result.succeeded && !best_point.empty()) {
+        const ulp::ulp_evaluator ulp_eval =
+            [&](const std::vector<double>& candidate) {
+                ++objective_call_count;
+                const sample_evaluation_result sr = this->evaluate_target_sample(
+                    target_id,
+                    candidate,
+                    coverage_update_elapsed_ns,
+                    objective_call_count
+                );
+                if (sr.all_covered || sr.target_covered) {
+                    throw optimizer_stop_signal {};
+                }
+                ulp::ulp_eval_result r;
+                r.raw_distance = sr.raw_distance;
+                r.depth_gap = sr.depth_gap;
+                return r;
+            };
+
+        try {
+            const ulp::ulp_refine_result ulp_r =
+                ulp::ulp_refine(ulp_eval, best_point);
+            (void)ulp_r;
+        } catch (const optimizer_stop_signal&) {
+            result.succeeded = true;
+        }
     }
 
     const auto run_end_time = steady_clock_type::now();

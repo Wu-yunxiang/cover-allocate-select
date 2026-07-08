@@ -133,7 +133,10 @@ void initialize_target_sample_state(std::uint32_t target_leaf_id) {
     g_target_sample_state.distance_computed = false;
 }
 
-double compute_current_target_score() {
+double compute_current_target_score(
+    std::uint32_t& out_depth_gap,
+    double& out_raw_distance
+) {
     if (!g_target_sample_state.distance_computed) {
         const state_for_distance_compute& distance_compute_input =
             g_target_sample_state.cached_distance_compute_state;
@@ -149,9 +152,11 @@ double compute_current_target_score() {
 
     const double target_depth =
         static_cast<double>(g_instrumentation_static.depth_by_node[g_target_sample_state.target_leaf_id]);
-    return target_depth - static_cast<double>(g_target_sample_state.max_satisfied_depth) +
-           g_target_sample_state.computed_distance /
-               (1.0 + g_target_sample_state.computed_distance);
+    out_raw_distance = g_target_sample_state.computed_distance;
+    out_depth_gap = static_cast<std::uint32_t>(
+        target_depth - static_cast<double>(g_target_sample_state.max_satisfied_depth));
+    return static_cast<double>(out_depth_gap) +
+           out_raw_distance / (1.0 + out_raw_distance);
 }
 
 extern "C" void __pen(
