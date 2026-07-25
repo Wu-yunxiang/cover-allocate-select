@@ -1,4 +1,5 @@
 #include "instrumentation/insert_module/cmp_encoding.h"
+#include "instrumentation/insert_module/front_eval.h"
 #include "utils/output_paths.h"
 
 #include "llvm/BinaryFormat/Dwarf.h"
@@ -25,6 +26,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -266,6 +268,38 @@ void create_uniform_entry_wrapper(Module& module, Function& target_function) {
     builder.CreateRetVoid();
 }
 
+// Forward DFS: returns true if `start` can reach `target` in the CFG.
+// If start == target, returns true (a block trivially reaches itself).
+bool can_reach(BasicBlock* start, BasicBlock* target) {
+    if (start == target) return true;
+    std::set<BasicBlock*> visited;
+    std::vector<BasicBlock*> work_stack;
+    work_stack.push_back(start);
+    while (!work_stack.empty()) {
+        BasicBlock* current = work_stack.back();
+        work_stack.pop_back();
+        if (current == target) return true;
+        if (visited.count(current)) continue;
+        visited.insert(current);
+
+        Instruction* terminator = current->getTerminator();
+        if (auto* branch = dyn_cast<BranchInst>(terminator)) {
+            for (unsigned i = 0; i < branch->getNumSuccessors(); ++i) {
+                work_stack.push_back(branch->getSuccessor(i));
+            }
+        } else if (auto* sw = dyn_cast<SwitchInst>(terminator)) {
+            for (unsigned i = 0; i < sw->getNumSuccessors(); ++i) {
+                work_stack.push_back(sw->getSuccessor(i));
+            }
+        } else if (auto* ibr = dyn_cast<IndirectBrInst>(terminator)) {
+            for (unsigned i = 0; i < ibr->getNumDestinations(); ++i) {
+                work_stack.push_back(ibr->getDestination(i));
+            }
+        }
+    }
+    return false;
+}
+
 struct InsertCoverPass : public PassInfoMixin<InsertCoverPass> {
     bool instrument(Module& module) {
         if (funcname.empty()) {
@@ -347,6 +381,26 @@ struct InsertCoverPass : public PassInfoMixin<InsertCoverPass> {
                                 block_parent_exit = branch_id;
                             } else if (!governed_by_true && governed_by_false) {
                                 block_parent_exit = branch_id + static_cast<std::int32_t>(branch_count);
+                            } else if (!governed_by_true && !governed_by_false) {
+                                // Neither successor dominates the block —
+                                // reconvergence or early-return pattern.
+                                // If one side cannot reach the merge
+                                // block, the block is only reachable
+                                // through the other side, so it is
+                                // governed by that side's exit.
+                                const bool true_can_reach = can_reach(true_successor, block);
+                                const bool false_can_reach = can_reach(false_successor, block);
+                                if (true_can_reach && !false_can_reach) {
+                                    block_parent_exit = branch_id;
+                                } else if (!true_can_reach && false_can_reach) {
+                                    block_parent_exit = branch_id + static_cast<std::int32_t>(branch_count);
+                                } else if (!true_can_reach && !false_can_reach) {
+                                    // Both sides return — unreachable
+                                    // block, pick true as default.
+                                    block_parent_exit = branch_id;
+                                }
+                                // If both can reach → standard merge,
+                                // keep current_parent_exit.
                             }
                         }
                     }
@@ -360,6 +414,68 @@ struct InsertCoverPass : public PassInfoMixin<InsertCoverPass> {
 
         if (DomTreeNode* root_node = dominator_tree.getRootNode()) {
             dfs_assign_parent(root_node, k_root_parent);
+        }
+
+        // ── Front-eval purity analysis ──
+        std::vector<std::pair<llvm::CmpInst*, std::uint32_t>> front_eval_cmps;
+        for (Instruction* instruction : condition_instructions) {
+            auto* cmp = cast<CmpInst>(
+                isa<BranchInst>(instruction)
+                    ? cast<BranchInst>(instruction)->getCondition()
+                    : cast<SelectInst>(instruction)->getCondition()
+            );
+            front_eval_cmps.emplace_back(cmp, condition_id_by_instruction[instruction]);
+        }
+
+        front_eval::AnalyzeContext fe_ctx {
+            *target_function,
+            {},
+            {},
+            {},
+            {},
+            {},
+            {},
+            256
+        };
+
+        auto fe_results_pass1 = front_eval::analyze_all_branches(front_eval_cmps, fe_ctx);
+        front_eval::resolve_phis(fe_ctx);
+        auto fe_results = front_eval::analyze_all_branches(front_eval_cmps, fe_ctx);
+
+        {
+            create_parent_directory_for_output(k_instrumentation_result_path);
+            std::string debug_path = k_instrumentation_result_path;
+            size_t slash = debug_path.find_last_of('/');
+            if (slash != std::string::npos) debug_path = debug_path.substr(0, slash);
+            debug_path += "/front_eval_debug.txt";
+
+            std::ofstream debug_out(debug_path);
+            if (debug_out.is_open()) {
+                std::uint32_t evaluable_count = 0;
+                debug_out << "branch_id  layer  evaluable  own_deps(hex)  pass1_evaluable\n";
+                for (std::size_t i = 0; i < front_eval_cmps.size(); ++i) {
+                    const auto& r = fe_results[i];
+                    const auto& r1 = fe_results_pass1[i];
+                    if (r.is_front_evaluable) ++evaluable_count;
+                    debug_out << front_eval_cmps[i].second << "  "
+                              << static_cast<int>(r.layer) << "  "
+                              << (r.is_front_evaluable ? 1 : 0) << "  "
+                              << "0x" << std::hex << r.own_numerical_deps << std::dec << "  "
+                              << (r1.is_front_evaluable ? 1 : 0) << "\n";
+                }
+                debug_out << "\nP(f) = " << evaluable_count << "/" << branch_count
+                          << " = " << (100.0 * evaluable_count / branch_count) << "%\n";
+                debug_out << "Layer-1 only: " << [&]() {
+                    std::uint32_t c = 0;
+                    for (const auto& r : fe_results_pass1) if (r.is_front_evaluable) ++c;
+                    return c;
+                }() << "/" << branch_count << "\n";
+                debug_out << "Layer-2 gain: " << (evaluable_count - [&]() {
+                    std::uint32_t c = 0;
+                    for (const auto& r : fe_results_pass1) if (r.is_front_evaluable) ++c;
+                    return c;
+                }()) << " branches\n";
+            }
         }
 
         std::vector<std::pair<std::uint32_t, std::uint32_t>> tree_edges;

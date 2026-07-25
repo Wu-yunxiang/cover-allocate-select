@@ -74,6 +74,7 @@ set(TARGET_INSTRUMENTED_OBJ "${CMAKE_BINARY_DIR}/target.instrumented.o")
 
 add_library(insert_cover MODULE
     src/instrumentation/insert_module/insert_cover_pass.cpp
+    src/instrumentation/insert_module/front_eval_purity.cpp
 )
 target_include_directories(insert_cover PRIVATE include)
 target_compile_options(insert_cover PRIVATE ${LLVM_CXXFLAGS})
@@ -88,11 +89,11 @@ set_target_properties(insert_cover PROPERTIES
 add_custom_command(
     OUTPUT "${TARGET_INSTRUMENTED_OBJ}" "${INSTRUMENTATION_RESULT_PATH}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${INSTRUMENTATION_OUTPUT_DIR}"
-    COMMAND ${CLANG_BIN} -emit-llvm -c -fPIC -Xclang -disable-O0-optnone
+    COMMAND ${CLANG_BIN} -g -fno-math-errno -fno-trapping-math -emit-llvm -c -fPIC -Xclang -disable-O0-optnone
             "${TARGET_SOURCE_PATH}" -o "${TARGET_BC}"
     COMMAND ${OPT_BIN}
             -load-pass-plugin "$<TARGET_FILE:insert_cover>"
-            -passes=insert-cover
+            "-passes=function(mem2reg),insert-cover"
             -funcname=${TARGET_FUNCTION_NAME}
             "${TARGET_BC}"
             -o "${TARGET_INSTRUMENTED_BC}"
@@ -106,6 +107,7 @@ add_custom_target(instrument_target ALL DEPENDS "${TARGET_INSTRUMENTED_OBJ}" "${
 
 file(GLOB_RECURSE PROJECT_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.cpp")
 list(REMOVE_ITEM PROJECT_SOURCES "${CMAKE_SOURCE_DIR}/src/instrumentation/insert_module/insert_cover_pass.cpp")
+list(REMOVE_ITEM PROJECT_SOURCES "${CMAKE_SOURCE_DIR}/src/instrumentation/insert_module/front_eval_purity.cpp")
 
 add_executable(cover_allocate_select
     ${PROJECT_SOURCES}
