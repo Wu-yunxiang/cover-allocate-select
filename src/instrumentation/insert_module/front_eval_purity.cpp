@@ -1,4 +1,5 @@
 #include "instrumentation/insert_module/front_eval.h"
+#include "instrumentation/insert_module/front_eval_emit.h"
 
 #include <llvm/IR/Attributes.h>
 #include <llvm/IR/Constants.h>
@@ -12,38 +13,6 @@
 namespace front_eval {
 
 namespace {
-
-bool is_pure_instruction_type(const llvm::Instruction* inst) {
-    return llvm::isa<llvm::BinaryOperator>(inst) ||
-           llvm::isa<llvm::CastInst>(inst) ||
-           llvm::isa<llvm::SelectInst>(inst) ||
-           llvm::isa<llvm::GetElementPtrInst>(inst) ||
-           llvm::isa<llvm::ExtractValueInst>(inst) ||
-           llvm::isa<llvm::ExtractElementInst>(inst) ||
-           llvm::isa<llvm::InsertValueInst>(inst) ||
-           llvm::isa<llvm::InsertElementInst>(inst) ||
-           llvm::isa<llvm::ShuffleVectorInst>(inst) ||
-           llvm::isa<llvm::FreezeInst>(inst) ||
-           llvm::isa<llvm::CmpInst>(inst) ||
-           llvm::isa<llvm::UnaryOperator>(inst);
-}
-
-llvm::Value* strip_pointer(llvm::Value* ptr) {
-    while (true) {
-        if (auto* gep = llvm::dyn_cast<llvm::GetElementPtrInst>(ptr)) {
-            ptr = gep->getPointerOperand();
-        } else if (auto* bc = llvm::dyn_cast<llvm::BitCastInst>(ptr)) {
-            ptr = bc->getOperand(0);
-        } else if (auto* gep_op = llvm::dyn_cast<llvm::GEPOperator>(ptr)) {
-            ptr = gep_op->getPointerOperand();
-        } else if (auto* bc_op = llvm::dyn_cast<llvm::BitCastOperator>(ptr)) {
-            ptr = bc_op->getOperand(0);
-        } else {
-            break;
-        }
-    }
-    return ptr;
-}
 
 // Check the GEP indices of a pointer operand for purity.
 // Walks through GEP/BitCast chain from `ptr` (exclusive) to `base` (inclusive),
@@ -347,6 +316,13 @@ Purity check_value_purity(
     }
 
     if (auto* phi = llvm::dyn_cast<llvm::PHINode>(value)) {
+        // Only 2-way PHIs can be converted to select in the wrapper.
+        // 3+ way PHIs are conservatively rejected to keep P(f) report
+        // consistent with actual __front_eval behavior.
+        if (phi->getNumIncomingValues() != 2) {
+            visited.erase(value);
+            return Purity::PendingPhi;
+        }
         if (ctx.resolved_phis.count(phi) ||
             ctx.assumed_resolved_phis.count(phi)) {
             for (unsigned i = 0; i < phi->getNumIncomingValues(); ++i) {
@@ -378,6 +354,20 @@ Purity check_value_purity(
                 return Purity::Pure;
             }
             if (!check_no_escape(alloca)) {
+                visited.erase(value);
+                return Purity::Impure;
+            }
+            // Reject loads from composite-type allocas (arrays, structs).
+            // The path-mandatory store check operates at alloca granularity
+            // and cannot distinguish per-offset initialization.  For scalar
+            // allocas (the common fdlibm pattern: alloca double accessed
+            // via GEP for high/low 32 bits), store double covers all 8
+            // bytes so the check is exact.  For arrays/structs, a store to
+            // arr[0] would incorrectly protect a load from arr[1].
+            // Conservative rejection is sound; precise per-offset tracking
+            // would require a byte-level memory model.
+            if (alloca->getAllocatedType()->isArrayTy() ||
+                alloca->getAllocatedType()->isStructTy()) {
                 visited.erase(value);
                 return Purity::Impure;
             }

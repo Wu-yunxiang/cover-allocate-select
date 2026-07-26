@@ -1,12 +1,11 @@
 #include "instrumentation/insert_module/cmp_encoding.h"
 #include "instrumentation/insert_module/front_eval.h"
+#include "instrumentation/insert_module/front_eval_emit.h"
 #include "utils/output_paths.h"
 
-#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
-#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
@@ -22,6 +21,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <cstdlib>
 #include <cstdint>
 #include <fstream>
 #include <functional>
@@ -43,47 +43,6 @@ cl::opt<std::string> funcname(
 );
 
 constexpr std::int32_t k_root_parent = -1;
-
-DIType* unwrap_di_type(DIType* type) {
-    while (auto* derived_type = dyn_cast_or_null<DIDerivedType>(type)) {
-        type = derived_type->getBaseType();
-    }
-    return type;
-}
-
-std::vector<bool> load_unsigned_parameter_flags(const Function& function) {
-    std::vector<bool> unsigned_flags(function.arg_size(), false);
-
-    const DISubprogram* subprogram = function.getSubprogram();
-    if (subprogram == nullptr) {
-        return unsigned_flags;
-    }
-
-    const auto* subroutine_type = dyn_cast_or_null<DISubroutineType>(subprogram->getType());
-    if (subroutine_type == nullptr) {
-        return unsigned_flags;
-    }
-
-    DITypeRefArray type_array = subroutine_type->getTypeArray();
-    if (type_array.size() < function.arg_size() + 1) {
-        return unsigned_flags;
-    }
-
-    for (std::size_t parameter_index = 0; parameter_index < function.arg_size(); ++parameter_index) {
-        DIType* parameter_type = unwrap_di_type(type_array[parameter_index + 1]);
-        const auto* basic_type = dyn_cast_or_null<DIBasicType>(parameter_type);
-        if (basic_type == nullptr) {
-            continue;
-        }
-
-        const unsigned encoding = basic_type->getEncoding();
-        unsigned_flags[parameter_index] =
-            encoding == dwarf::DW_ATE_unsigned ||
-            encoding == dwarf::DW_ATE_unsigned_char;
-    }
-
-    return unsigned_flags;
-}
 
 void validate_target_signature(const Function& function) {
     if (function.isVarArg()) {
@@ -216,7 +175,7 @@ Function* get_or_create_pen_function(Module& module) {
 
 void create_uniform_entry_wrapper(Module& module, Function& target_function) {
     Function* wrapper = module.getFunction("__function_under_cover_entry");
-    const std::vector<bool> unsigned_parameter_flags = load_unsigned_parameter_flags(target_function);
+    const std::vector<bool> unsigned_parameter_flags = front_eval::load_unsigned_parameter_flags(target_function);
     FunctionType* wrapper_type = FunctionType::get(
         Type::getVoidTy(module.getContext()),
         {PointerType::getUnqual(Type::getDoubleTy(module.getContext()))},
@@ -244,6 +203,11 @@ void create_uniform_entry_wrapper(Module& module, Function& target_function) {
 
     Argument* input_values = wrapper->getArg(0);
     input_values->setName("input_values");
+
+    Function* front_eval_func = module.getFunction("__front_eval");
+    if (front_eval_func) {
+        builder.CreateCall(front_eval_func, {input_values});
+    }
 
     std::vector<Value*> call_arguments;
     call_arguments.reserve(target_function.arg_size());
@@ -444,37 +408,101 @@ struct InsertCoverPass : public PassInfoMixin<InsertCoverPass> {
 
         {
             create_parent_directory_for_output(k_instrumentation_result_path);
-            std::string debug_path = k_instrumentation_result_path;
-            size_t slash = debug_path.find_last_of('/');
-            if (slash != std::string::npos) debug_path = debug_path.substr(0, slash);
-            debug_path += "/front_eval_debug.txt";
+            std::string output_dir = k_instrumentation_result_path;
+            size_t slash = output_dir.find_last_of('/');
+            if (slash != std::string::npos) output_dir = output_dir.substr(0, slash);
 
-            std::ofstream debug_out(debug_path);
-            if (debug_out.is_open()) {
-                std::uint32_t evaluable_count = 0;
-                debug_out << "branch_id  layer  evaluable  own_deps(hex)  pass1_evaluable\n";
-                for (std::size_t i = 0; i < front_eval_cmps.size(); ++i) {
-                    const auto& r = fe_results[i];
-                    const auto& r1 = fe_results_pass1[i];
-                    if (r.is_front_evaluable) ++evaluable_count;
-                    debug_out << front_eval_cmps[i].second << "  "
-                              << static_cast<int>(r.layer) << "  "
-                              << (r.is_front_evaluable ? 1 : 0) << "  "
-                              << "0x" << std::hex << r.own_numerical_deps << std::dec << "  "
-                              << (r1.is_front_evaluable ? 1 : 0) << "\n";
+            // Assign layer: 0=not evaluable, 1=Layer-1 (pass1 evaluable),
+            // 2=Layer-2 (pass1 not evaluable but pass2 evaluable).
+            for (std::size_t i = 0; i < fe_results.size(); ++i) {
+                if (!fe_results[i].is_front_evaluable) {
+                    fe_results[i].layer = 0;
+                } else if (fe_results_pass1[i].is_front_evaluable) {
+                    fe_results[i].layer = 1;
+                } else {
+                    fe_results[i].layer = 2;
                 }
-                debug_out << "\nP(f) = " << evaluable_count << "/" << branch_count
-                          << " = " << (100.0 * evaluable_count / branch_count) << "%\n";
-                debug_out << "Layer-1 only: " << [&]() {
-                    std::uint32_t c = 0;
-                    for (const auto& r : fe_results_pass1) if (r.is_front_evaluable) ++c;
-                    return c;
-                }() << "/" << branch_count << "\n";
-                debug_out << "Layer-2 gain: " << (evaluable_count - [&]() {
-                    std::uint32_t c = 0;
-                    for (const auto& r : fe_results_pass1) if (r.is_front_evaluable) ++c;
-                    return c;
-                }()) << " branches\n";
+            }
+
+            std::uint32_t evaluable_count = 0;
+            std::uint32_t layer1_count = 0;
+            for (const auto& r : fe_results) {
+                if (r.is_front_evaluable) ++evaluable_count;
+                if (r.layer == 1) ++layer1_count;
+            }
+
+            // File 1: front_eval_p_ratio.txt — P(f) summary
+            {
+                std::ofstream out(output_dir + "/front_eval_p_ratio.txt");
+                if (out.is_open()) {
+                    out << "P(f) = " << evaluable_count << "/" << branch_count
+                        << " = " << (100.0 * evaluable_count / branch_count) << "%\n";
+                    out << "Layer-1: " << layer1_count << "/" << branch_count << "\n";
+                    out << "Layer-2 gain: " << (evaluable_count - layer1_count) << " branches\n";
+                }
+            }
+
+            // File 2: front_eval_status.txt — per-branch front-eval status
+            {
+                std::ofstream out(output_dir + "/front_eval_status.txt");
+                if (out.is_open()) {
+                    out << "branch_id  layer  own_deps(hex)\n";
+                    for (std::size_t i = 0; i < front_eval_cmps.size(); ++i) {
+                        out << front_eval_cmps[i].second << "  "
+                            << fe_results[i].layer << "  "
+                            << "0x" << std::hex << fe_results[i].own_numerical_deps << std::dec
+                            << "\n";
+                    }
+                }
+            }
+
+            // File 3: front_eval_deps.txt — per-branch input dependency masks
+            {
+                auto compute_backward_reachable = [](BasicBlock* start) {
+                    std::set<BasicBlock*> reachable;
+                    std::vector<BasicBlock*> work;
+                    for (BasicBlock* pred : predecessors(start))
+                        work.push_back(pred);
+                    while (!work.empty()) {
+                        BasicBlock* cur = work.back();
+                        work.pop_back();
+                        if (reachable.count(cur)) continue;
+                        reachable.insert(cur);
+                        for (BasicBlock* pred : predecessors(cur))
+                            work.push_back(pred);
+                    }
+                    return reachable;
+                };
+
+                std::map<BasicBlock*, std::uint64_t> block_own_deps;
+                for (std::size_t i = 0; i < front_eval_cmps.size(); ++i) {
+                    BasicBlock* bb = front_eval_cmps[i].first->getParent();
+                    block_own_deps[bb] |= fe_results[i].own_numerical_deps;
+                }
+
+                std::ofstream out(output_dir + "/front_eval_deps.txt");
+                if (out.is_open()) {
+                    out << "branch_id  own_deps  reach_deps  control_deps\n";
+                    for (std::size_t i = 0; i < front_eval_cmps.size(); ++i) {
+                        auto* cmp = front_eval_cmps[i].first;
+                        std::uint32_t br_id = front_eval_cmps[i].second;
+                        BasicBlock* bb = cmp->getParent();
+
+                        auto backward = compute_backward_reachable(bb);
+                        std::uint64_t reach_deps = fe_results[i].own_numerical_deps;
+                        for (BasicBlock* rb : backward) {
+                            auto it = block_own_deps.find(rb);
+                            if (it != block_own_deps.end())
+                                reach_deps |= it->second;
+                        }
+                        std::uint64_t control_deps = reach_deps & ~fe_results[i].own_numerical_deps;
+
+                        out << br_id << "  0x" << std::hex
+                            << fe_results[i].own_numerical_deps << "  0x"
+                            << reach_deps << "  0x" << control_deps
+                            << std::dec << "\n";
+                    }
+                }
             }
         }
 
@@ -501,6 +529,14 @@ struct InsertCoverPass : public PassInfoMixin<InsertCoverPass> {
         write_metadata_file(*target_function, static_cast<std::int32_t>(branch_count), tree_edges);
 
         Function* pen_function = get_or_create_pen_function(module);
+
+        const bool emit_verify = std::getenv("FE_VERIFY") != nullptr;
+        front_eval::emit_front_eval_wrapper(
+            module, *target_function, dominator_tree,
+            front_eval_cmps, fe_results, fe_ctx,
+            branch_count, emit_verify
+        );
+
         for (Instruction* instruction : condition_instructions) {
             auto* cmp_instruction = cast<CmpInst>(
                 isa<BranchInst>(instruction)
@@ -543,6 +579,22 @@ struct InsertCoverPass : public PassInfoMixin<InsertCoverPass> {
                 cmp_instruction
             };
             builder.CreateCall(pen_function, call_arguments);
+
+            if (emit_verify) {
+                Function* fe_func = module.getFunction("__front_eval");
+                if (fe_func) {
+                    GlobalVariable* verify_actual = module.getGlobalVariable("__fe_verify_actual");
+                    if (verify_actual) {
+                        auto* gep = builder.CreateConstGEP1_32(
+                            Type::getInt8Ty(module.getContext()), verify_actual,
+                            condition_id_by_instruction[instruction]);
+                        // Store taken_true+1 so that 0=not reached, 1=false, 2=true
+                        auto* ext = builder.CreateZExt(cmp_instruction, Type::getInt8Ty(module.getContext()));
+                        auto* plus1 = builder.CreateAdd(ext, ConstantInt::get(Type::getInt8Ty(module.getContext()), 1));
+                        builder.CreateStore(plus1, gep);
+                    }
+                }
+            }
         }
 
         create_uniform_entry_wrapper(module, *target_function);
