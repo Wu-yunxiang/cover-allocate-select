@@ -75,10 +75,14 @@ branch_distance.h:
 - opt pipeline: `function(mem2reg),insert-cover`
 - 文件: `CMakeLists.txt`
 
-### Step 1：汇合区路径插入
+### Step 1：树结构构建（含路径补全）
 
-- `can_reach()` 正向 DFS 替代 `has_return_path`
+- `all_paths_reach()` 替代 `can_reach()`：检查所有路径是否到达（后支配语义）
+- `find_shortest_condition_path()` BFS：找最短条件路径（条件数最少）
+- 路径补全：if-elseif-else 中部分路径有 early return 时，将后支配者串联到树路径
+- `chain_map` 动态覆盖：DFS 中遇到需要补全的 block，串联路径上所有中间分支
 - 支持 BranchInst / SwitchInst / IndirectBrInst
+- 树路径完整性：root→node 路径包含所有后支配者（到 node 的每条路径必经的分支）
 - 文件: `insert_cover_pass.cpp`
 
 ### Step 2a：纯度分析

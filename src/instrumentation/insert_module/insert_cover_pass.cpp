@@ -26,6 +26,8 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <optional>
+#include <queue>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -234,7 +236,11 @@ void create_uniform_entry_wrapper(Module& module, Function& target_function) {
 
 // Forward DFS: returns true if `start` can reach `target` in the CFG.
 // If start == target, returns true (a block trivially reaches itself).
-bool can_reach(BasicBlock* start, BasicBlock* target) {
+// Check whether ALL CFG paths from `start` reach `target`.
+// Returns false if any path hits a ReturnInst or dead end before target.
+// Equivalent to: target post-dominates start.
+// O(B+E) per call, same complexity as the old can_reach.
+bool all_paths_reach(BasicBlock* start, BasicBlock* target) {
     if (start == target) return true;
     std::set<BasicBlock*> visited;
     std::vector<BasicBlock*> work_stack;
@@ -242,26 +248,121 @@ bool can_reach(BasicBlock* start, BasicBlock* target) {
     while (!work_stack.empty()) {
         BasicBlock* current = work_stack.back();
         work_stack.pop_back();
-        if (current == target) return true;
+        if (current == target) continue;
         if (visited.count(current)) continue;
         visited.insert(current);
 
         Instruction* terminator = current->getTerminator();
+        if (isa<ReturnInst>(terminator)) return false;
+        if (terminator->getNumSuccessors() == 0) return false;
+
         if (auto* branch = dyn_cast<BranchInst>(terminator)) {
-            for (unsigned i = 0; i < branch->getNumSuccessors(); ++i) {
+            for (unsigned i = 0; i < branch->getNumSuccessors(); ++i)
                 work_stack.push_back(branch->getSuccessor(i));
-            }
         } else if (auto* sw = dyn_cast<SwitchInst>(terminator)) {
-            for (unsigned i = 0; i < sw->getNumSuccessors(); ++i) {
+            for (unsigned i = 0; i < sw->getNumSuccessors(); ++i)
                 work_stack.push_back(sw->getSuccessor(i));
-            }
         } else if (auto* ibr = dyn_cast<IndirectBrInst>(terminator)) {
-            for (unsigned i = 0; i < ibr->getNumDestinations(); ++i) {
+            for (unsigned i = 0; i < ibr->getNumDestinations(); ++i)
                 work_stack.push_back(ibr->getDestination(i));
-            }
         }
     }
-    return false;
+    return true;
+}
+
+// Find the shortest path (fewest condition branches) from `start` to `target`.
+// Returns a list of (branch_id, is_true_exit) pairs for the condition branches
+// along the path, in execution order. Uses BFS with parent-pointer
+// path reconstruction. O(B+E) per call.
+struct PathStep {
+    std::uint32_t branch_id;
+    bool is_true_exit;
+};
+
+std::optional<std::vector<PathStep>> find_shortest_condition_path(
+    BasicBlock* start,
+    BasicBlock* target,
+    const std::map<Instruction*, std::uint32_t>& condition_id_by_instruction
+) {
+    if (start == target) return std::vector<PathStep>{};
+
+    // BFS with condition-count as distance
+    struct BFSNode {
+        BasicBlock* block;
+        BasicBlock* predecessor;
+        std::uint32_t branch_id;   // branch taken from predecessor to here
+        bool is_true_exit;
+    };
+
+    std::queue<BFSNode> queue;
+    std::map<BasicBlock*, BFSNode> visited;
+
+    auto get_successors = [](BasicBlock* bb) -> std::vector<BasicBlock*> {
+        std::vector<BasicBlock*> succs;
+        Instruction* term = bb->getTerminator();
+        if (auto* br = dyn_cast<BranchInst>(term))
+            for (unsigned i = 0; i < br->getNumSuccessors(); ++i)
+                succs.push_back(br->getSuccessor(i));
+        else if (auto* sw = dyn_cast<SwitchInst>(term))
+            for (unsigned i = 0; i < sw->getNumSuccessors(); ++i)
+                succs.push_back(sw->getSuccessor(i));
+        else if (auto* ibr = dyn_cast<IndirectBrInst>(term))
+            for (unsigned i = 0; i < ibr->getNumDestinations(); ++i)
+                succs.push_back(ibr->getDestination(i));
+        return succs;
+    };
+
+    auto get_branch_info = [&](BasicBlock* pred, BasicBlock* succ)
+        -> std::pair<std::uint32_t, bool> {
+        Instruction* term = pred->getTerminator();
+        if (auto* br = dyn_cast<BranchInst>(term)) {
+            auto it = condition_id_by_instruction.find(br);
+            if (it != condition_id_by_instruction.end()) {
+                bool is_true = (br->getSuccessor(0) == succ);
+                return {it->second, is_true};
+            }
+        }
+        return {0, false};  // not a tracked condition
+    };
+
+    queue.push({start, nullptr, 0, false});
+    visited[start] = {start, nullptr, 0, false};
+
+    while (!queue.empty()) {
+        BFSNode cur = queue.front();
+        queue.pop();
+
+        if (cur.block == target) {
+            // Reconstruct path from target back to start
+            std::vector<PathStep> path;
+            BasicBlock* b = target;
+            while (b != start) {
+                auto it = visited.find(b);
+                if (it == visited.end() || it->second.predecessor == nullptr) break;
+                // Only include blocks where a tracked condition was taken
+                auto [br_id, is_true] = get_branch_info(it->second.predecessor, b);
+                if (it->second.predecessor != start || br_id != 0 || is_true) {
+                    // Check if predecessor has a tracked condition
+                    Instruction* pred_term = it->second.predecessor->getTerminator();
+                    auto cond_it = condition_id_by_instruction.find(pred_term);
+                    if (cond_it != condition_id_by_instruction.end()) {
+                        path.push_back({cond_it->second, is_true});
+                    }
+                }
+                b = it->second.predecessor;
+            }
+            std::reverse(path.begin(), path.end());
+            return path;
+        }
+
+        for (BasicBlock* succ : get_successors(cur.block)) {
+            if (visited.count(succ)) continue;
+            auto [br_id, is_true] = get_branch_info(cur.block, succ);
+            visited[succ] = {succ, cur.block, br_id, is_true};
+            queue.push({succ, cur.block, br_id, is_true});
+        }
+    }
+    return std::nullopt;
 }
 
 struct InsertCoverPass : public PassInfoMixin<InsertCoverPass> {
@@ -320,12 +421,24 @@ struct InsertCoverPass : public PassInfoMixin<InsertCoverPass> {
         dominator_tree.recalculate(*target_function);
 
         std::vector<std::int32_t> parent_exit_by_block(blocks.size(), k_root_parent);
+
+        // chain_map: for blocks that need path chaining, maps block →
+        // the parent_exit that should override the default DFS assignment.
+        // Built dynamically during DFS when all_paths_reach detects that
+        // neither successor dominates the block but the branch still
+        // affects reachability (partial early-return paths).
+        std::map<BasicBlock*, std::int32_t> chain_map;
+
         std::function<void(DomTreeNode*, std::int32_t)> dfs_assign_parent =
             [&](DomTreeNode* node, std::int32_t current_parent_exit) {
                 BasicBlock* block = node->getBlock();
                 std::int32_t block_parent_exit = current_parent_exit;
 
-                if (node->getIDom() != nullptr) {
+                // Check if chain_map already has an override for this block
+                auto chain_it = chain_map.find(block);
+                if (chain_it != chain_map.end()) {
+                    block_parent_exit = chain_it->second;
+                } else if (node->getIDom() != nullptr) {
                     BasicBlock* idom_block = node->getIDom()->getBlock();
                     Instruction* terminator = idom_block->getTerminator();
                     if (auto* branch = dyn_cast<BranchInst>(terminator)) {
@@ -346,25 +459,114 @@ struct InsertCoverPass : public PassInfoMixin<InsertCoverPass> {
                             } else if (!governed_by_true && governed_by_false) {
                                 block_parent_exit = branch_id + static_cast<std::int32_t>(branch_count);
                             } else if (!governed_by_true && !governed_by_false) {
-                                // Neither successor dominates the block —
-                                // reconvergence or early-return pattern.
-                                // If one side cannot reach the merge
-                                // block, the block is only reachable
-                                // through the other side, so it is
-                                // governed by that side's exit.
-                                const bool true_can_reach = can_reach(true_successor, block);
-                                const bool false_can_reach = can_reach(false_successor, block);
-                                if (true_can_reach && !false_can_reach) {
+                                // Neither successor dominates the block.
+                                // Use all_paths_reach to determine whether
+                                // the branch affects reachability.
+                                const bool true_all =
+                                    all_paths_reach(true_successor, block);
+                                const bool false_all =
+                                    all_paths_reach(false_successor, block);
+
+                                if (true_all && false_all) {
+                                    // Standard merge: branch does not
+                                    // affect reachability. Keep parent.
+                                } else if (true_all && !false_all) {
+                                    // False side has early return.
                                     block_parent_exit = branch_id;
-                                } else if (!true_can_reach && false_can_reach) {
-                                    block_parent_exit = branch_id + static_cast<std::int32_t>(branch_count);
-                                } else if (!true_can_reach && !false_can_reach) {
-                                    // Both sides return — unreachable
-                                    // block, pick true as default.
-                                    block_parent_exit = branch_id;
+                                } else if (!true_all && false_all) {
+                                    // True side has early return.
+                                    block_parent_exit =
+                                        branch_id + static_cast<std::int32_t>(branch_count);
+                                } else {
+                                    // Both sides have early return but
+                                    // block is still reachable. Find the
+                                    // shortest condition path from each
+                                    // side and chain the intermediate
+                                    // branches into the tree.
+                                    auto true_path = find_shortest_condition_path(
+                                        true_successor, block,
+                                        condition_id_by_instruction);
+                                    auto false_path = find_shortest_condition_path(
+                                        false_successor, block,
+                                        condition_id_by_instruction);
+
+                                    // Choose the path with fewer conditions
+                                    bool use_true = true_path.has_value();
+                                    if (true_path.has_value() && false_path.has_value()) {
+                                        use_true =
+                                            true_path->size() <= false_path->size();
+                                    } else if (!true_path.has_value() && false_path.has_value()) {
+                                        use_true = false;
+                                    }
+
+                                    const auto& chosen_path = use_true ? true_path : false_path;
+                                    BasicBlock* chosen_start = use_true ? true_successor : false_successor;
+
+                                    if (chosen_path.has_value() && !chosen_path->empty()) {
+                                        // Chain: branch → B1 → B2 → ... → Bk → block
+                                        // block's parent = Bk's exit
+                                        // Bk's parent = B(k-1)'s exit
+                                        // ...
+                                        // B1's parent = branch's exit
+                                        const auto& steps = *chosen_path;
+
+                                        // Walk the chosen path in CFG to get
+                                        // the block of each intermediate branch
+                                        BasicBlock* cur_block = chosen_start;
+                                        std::int32_t prev_exit =
+                                            use_true ? branch_id
+                                                     : branch_id + static_cast<std::int32_t>(branch_count);
+
+                                        for (std::size_t i = 0; i < steps.size(); ++i) {
+                                            const auto& step = steps[i];
+                                            // The branch instruction for this step
+                                            // is in cur_block's terminator (if it's
+                                            // a conditional branch with a tracked ID)
+                                            // Actually, steps are branches ALONG the
+                                            // path, not at the start. We need to find
+                                            // each branch's block.
+
+                                            // Find the branch instruction with this branch_id
+                                            Instruction* branch_inst = nullptr;
+                                            for (auto& [inst, id] : condition_id_by_instruction) {
+                                                if (id == step.branch_id) {
+                                                    branch_inst = inst;
+                                                    break;
+                                                }
+                                            }
+                                            if (!branch_inst) break;
+
+                                            BasicBlock* branch_block =
+                                                branch_inst->getParent();
+                                            std::int32_t step_exit =
+                                                step.is_true_exit
+                                                    ? static_cast<std::int32_t>(step.branch_id)
+                                                    : static_cast<std::int32_t>(step.branch_id) +
+                                                          static_cast<std::int32_t>(branch_count);
+
+                                            // Set this branch's block parent to prev_exit
+                                            chain_map[branch_block] = prev_exit;
+
+                                            // The next segment's parent is this step's exit
+                                            prev_exit = step_exit;
+
+                                            // Move cur_block to the successor
+                                            if (auto* br = dyn_cast<BranchInst>(branch_inst)) {
+                                                cur_block = step.is_true_exit
+                                                    ? br->getSuccessor(0)
+                                                    : br->getSuccessor(1);
+                                            }
+                                        }
+
+                                        // block's parent is the last step's exit
+                                        block_parent_exit = prev_exit;
+                                    } else {
+                                        // Empty path or no path — direct assignment
+                                        block_parent_exit =
+                                            use_true ? branch_id
+                                                     : branch_id + static_cast<std::int32_t>(branch_count);
+                                    }
                                 }
-                                // If both can reach → standard merge,
-                                // keep current_parent_exit.
                             }
                         }
                     }

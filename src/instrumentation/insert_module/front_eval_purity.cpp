@@ -490,6 +490,9 @@ void resolve_phis(AnalyzeContext& ctx) {
                 auto* phi = llvm::dyn_cast<llvm::PHINode>(&inst);
                 if (!phi) continue;
                 if (ctx.resolved_phis.count(phi)) continue;
+                // Only resolve 2-way PHIs — 3+ way PHIs cannot be
+                // converted to select in the wrapper.
+                if (phi->getNumIncomingValues() != 2) continue;
 
                 bool all_incoming_ok = true;
                 ctx.assumed_resolved_phis.insert(phi);
@@ -544,7 +547,8 @@ void resolve_phis(AnalyzeContext& ctx) {
                 if (auto* phi = llvm::dyn_cast<llvm::PHINode>(&inst)) {
                     if (!ctx.resolved_phis.count(phi) &&
                         !ctx.assumed_resolved_phis.count(phi) &&
-                        !rejected_phis.count(phi)) {
+                        !rejected_phis.count(phi) &&
+                        phi->getNumIncomingValues() == 2) {
                         bool has_self_ref = false;
                         for (unsigned i = 0; i < phi->getNumIncomingValues(); ++i) {
                             if (phi->getIncomingValue(i) == phi) {
